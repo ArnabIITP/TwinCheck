@@ -31,7 +31,7 @@ The verifier checks that exactly one wheel and one source archive exist, runs `t
 ## GitHub Actions workflows
 
 - **CI** runs the test suite, synthetic regression protocols, and distribution verification on Linux/Python 3.11–3.13 and Windows/Python 3.11.
-- **Release** runs only when a `v*` tag is pushed. It checks that the tag matches the version in `pyproject.toml`, runs the full Linux/Python 3.11–3.13 and Windows/Python 3.11 verification matrix, builds and verifies the distributions, publishes to PyPI with OIDC Trusted Publishing, and creates the GitHub Release with generated notes and attached wheel/source artifacts. The jobs are sequential: verification → PyPI → GitHub Release.
+- **Publish to PyPI** runs only when a `v*` tag is pushed. It checks that the tag matches the version in `pyproject.toml`, runs the full Linux/Python 3.11–3.13 and Windows/Python 3.11 verification matrix, builds and verifies the distributions, publishes to PyPI with OIDC Trusted Publishing, and creates the GitHub Release with generated notes and attached wheel/source artifacts. The jobs are sequential: verification → PyPI → GitHub Release.
 - Ordinary pushes and pull-request merges do not publish to PyPI. A release tag must be pushed to the reviewed commit on `main` after the pull request has merged.
 
 ## PyPI and GitHub publishing configuration
@@ -39,7 +39,7 @@ The verifier checks that exactly one wheel and one source archive exist, runs `t
 The following configuration was required for the initial publication and should be retained for future releases:
 
 1. Immediately before publishing, confirm that the normalized PyPI project name `twincheck` is still available. A pending publisher does not reserve the project name; the first successful upload creates the project.
-2. Before the first release using the consolidated workflow, update the PyPI Trusted Publisher configuration to owner `ArnabIITP`, repository `TwinCheck`, workflow filename `release.yml`, and GitHub environment `pypi`. PyPI's workflow field expects the filename, not the full `.github/workflows/` path. The previous publisher used `publish.yml`; leaving that setting unchanged will cause OIDC publishing from `release.yml` to fail.
+2. Before the first release using the consolidated workflow, update the PyPI Trusted Publisher configuration to owner `ArnabIITP`, repository `TwinCheck`, workflow filename `publish.yml`, and GitHub environment `pypi`. PyPI's workflow field expects the filename, not the full `.github/workflows/` path. The previous publisher used `publish.yml`; leaving that setting unchanged will cause OIDC publishing from `publish.yml` to fail.
 3. Confirm the GitHub environment is named `pypi`, its deployment branch/tag rule permits the release tag, and any configured reviewer can approve the deployment. No environment secrets or variables are required.
 4. Confirm the publishing job has only `contents: read` and `id-token: write` permissions. It must use OIDC, not a long-lived PyPI API token.
 5. Confirm the package name, version, owner metadata, MIT license, README rendering, source archive contents and release notes before tagging.
@@ -58,7 +58,7 @@ For each subsequent alpha release:
 5. Install the wheel in a clean environment and follow the public [quick-start guide](quickstart.md).
 6. Review the README, license, third-party notices, security boundaries, report schemas and compatibility policy.
 7. Confirm no reports, credentials, customer data or private evidence are included in the artifacts.
-8. After the PR is merged into `main`, confirm the PyPI Trusted Publisher is configured for `release.yml`, then create and push an annotated tag named `vVERSION` pointing to the reviewed commit.
+8. After the PR is merged into `main`, confirm the existing PyPI Trusted Publisher configuration is intact, then create and push an annotated tag named `vVERSION` pointing to the reviewed commit.
 9. The tag workflow verifies the full test matrix, publishes to PyPI, and only then creates the GitHub Release with the verified wheel and source artifacts. Monitor each job and verify the PyPI upload.
 10. Verify the PyPI project page and install the exact version from PyPI in a clean environment. Check the installed CLI version and package metadata.
 
