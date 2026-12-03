@@ -96,6 +96,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Verify tag matches package version
+        shell: bash
         env:
           RELEASE_TAG: ${{ needs.prepare-tag.outputs.tag || github.ref_name }}
         run: |
