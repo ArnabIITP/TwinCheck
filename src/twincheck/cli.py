@@ -385,6 +385,9 @@ def build_parser() -> argparse.ArgumentParser:
         action for action in subparsers._choices_actions
         if getattr(action, "dest", None) not in hidden_legacy
     ]
+    # Keep deprecated commands parseable but omit them from generated usage.
+    visible = [name for name in subparsers.choices if name not in hidden_legacy]
+    subparsers.metavar = "{" + ",".join(visible) + "}"
     return parser
 
 
