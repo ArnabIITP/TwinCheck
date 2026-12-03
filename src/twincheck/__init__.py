@@ -13,6 +13,7 @@ from .api import (
     compare_commands, compare_http, compare_sequence, explore_sequence,
     infer_contract, replay_pack, contract_from_dict, load_contract,
     report_as_json, write_html_report, write_json_report, write_junit_report,
+    write_github_summary, export_finding, build_agent_verdict,
 )
 
 __all__ = [
@@ -21,4 +22,5 @@ __all__ = [
     "compare_commands", "compare_http", "compare_sequence", "explore_sequence",
     "infer_contract", "replay_pack", "contract_from_dict", "load_contract",
     "report_as_json", "write_html_report", "write_json_report", "write_junit_report",
+    "write_github_summary", "export_finding", "build_agent_verdict",
 ]

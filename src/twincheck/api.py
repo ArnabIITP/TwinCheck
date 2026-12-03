@@ -14,7 +14,9 @@ from .http_engine import run_http_comparison
 from .stateful_http import run_http_sequence_comparison
 from .stateful_explore import run_http_sequence_exploration
 from .inference import infer_contract_from_samples
-from .html_report import write_html_report
+from .html_report import write_github_summary, write_html_report
+from .exports import export_finding
+from .agent_verification import build_agent_verdict
 from .report import report_as_json, write_json_report, write_junit_report
 from .packs import load_compatibility_pack
 from .stateful_packs import load_stateful_sequence_pack
@@ -77,8 +79,12 @@ def compare_sequence(
     reset_sequence: Mapping[str, Any] | None = None,
     reset_sequence_sha256: str | None = None,
     include_behavior_coverage: bool = False,
+    namespace_header: str | None = None,
+    reference_reset_command: str | None = None,
+    candidate_reset_command: str | None = None,
 ) -> dict[str, Any]:
     """Compare a stateful multi-request local HTTP workflow."""
+
     canonical = json.dumps(sequence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     digest = sequence_sha256 or hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return run_http_sequence_comparison(
@@ -88,6 +94,9 @@ def compare_sequence(
         contract=contract, reset_sequence=reset_sequence,
         reset_sequence_sha256=reset_sequence_sha256,
         include_behavior_coverage=include_behavior_coverage,
+        namespace_header=namespace_header,
+        reference_reset_command=reference_reset_command,
+        candidate_reset_command=candidate_reset_command,
     )
 
 
@@ -101,6 +110,9 @@ def explore_sequence(
     minimize: bool = False, max_findings_to_minimize: int = 3,
     max_minimization_trials: int = 30, mode: str = "static",
     max_adaptive_candidates: int = 8, max_run_seconds: float = 300.0,
+    namespace_header: str | None = None,
+    reference_reset_command: str | None = None,
+    candidate_reset_command: str | None = None,
 ) -> dict[str, Any]:
     """Explore a resettable stateful workflow; only use trusted local services."""
     def digest(value: Mapping[str, Any]) -> str:
@@ -117,6 +129,9 @@ def explore_sequence(
         max_minimization_trials=max_minimization_trials, mode=mode,
         max_adaptive_candidates=max_adaptive_candidates,
         max_run_seconds=max_run_seconds,
+        namespace_header=namespace_header,
+        reference_reset_command=reference_reset_command,
+        candidate_reset_command=candidate_reset_command,
     )
 
 
@@ -174,5 +189,6 @@ __all__ = [
     "compare_http", "compare_sequence", "explore_sequence", "infer_contract",
     "replay_pack", "contract_from_dict", "load_contract",
     "report_as_json", "write_json_report", "write_junit_report",
-    "write_html_report",
+    "write_html_report", "write_github_summary", "export_finding",
+    "build_agent_verdict",
 ]
