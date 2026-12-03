@@ -1,9 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -72,7 +71,7 @@ jobs:
   verify:
     name: Test and verify distribution
     needs: [prepare-tag]
-    if: ${{ always() && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
+    if: ${{ always() && (github.event_name == 'release' || needs.prepare-tag.result == 'success') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -156,7 +155,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: [prepare-tag, verify]
-    if: ${{ always() && needs.verify.result == 'success' && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
+    if: ${{ always() && needs.verify.result == 'success' && (github.event_name == 'release' || needs.prepare-tag.result == 'success') }}
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -184,7 +183,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     needs: [prepare-tag, publish-pypi]
-    if: ${{ always() && needs.publish-pypi.result == 'success' && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
+    if: ${{ always() && needs.publish-pypi.result == 'success' && (github.event_name == 'release' || needs.prepare-tag.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
