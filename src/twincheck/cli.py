@@ -352,7 +352,7 @@ def build_parser() -> argparse.ArgumentParser:
     pack_replay.add_argument("--allow-side-effects", action="store_true")
     pack_replay.add_argument("--header", action="append", default=[])
     pack_replay.add_argument("--response-header", action="append", default=[])
-    pack_replay.add_argument("--max-output-bytes", type=int, default=100_000)
+    pack_replay.set_defaults(max_output_bytes=100_000)
 
     for export_name, export_format in (("to-pytest", "pytest"), ("to-curl", "curl")):
         pack_convert = pack_commands.add_parser(export_name, help=f"export a standalone {export_format} reproducer")
