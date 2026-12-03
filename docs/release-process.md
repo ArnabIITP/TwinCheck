@@ -2,7 +2,7 @@
 
 ## Current status
 
-TwinCheck is public alpha software. Version `0.12.0a1` has been published to [PyPI](https://pypi.org/project/twincheck/0.12.0a1/) and as a [GitHub pre-release](https://github.com/ArnabIITP/TwinCheck/releases/tag/v0.12.0a1). The `Publish to PyPI` workflow completed successfully using GitHub Actions OIDC Trusted Publishing. It built and verified the wheel and source distribution, uploaded both to PyPI, and generated digital attestations. Install the pinned alpha with `python -m pip install --pre twincheck==0.12.0a1`. The package is still pre-1.0 alpha software; pin versions in automation and review the changelog before upgrading.
+TwinCheck remains pre-1.0 software. The previously published package is `0.12.0a1`. This branch prepares the non-prerelease package version `0.13.0` in `pyproject.toml`; it is not yet published. Publication occurs only after the reviewed `work` changes are merged to `main` and tag `v0.13.0` is pushed. Merging alone does not publish to PyPI. Pin versions in automation and review the changelog before upgrading.
 
 ## Supported compatibility surfaces
 

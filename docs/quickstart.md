@@ -2,15 +2,17 @@
 
 This guide gets TwinCheck running from a source checkout and walks through command-line and local HTTP comparisons.
 
-> TwinCheck is alpha software. Version `0.12.0a1` is published on [PyPI](https://pypi.org/project/twincheck/0.12.0a1/). Python 3.11 or newer is required.
+> TwinCheck is pre-1.0 software. The prepared stable release target is `0.13.0`; PyPI publication occurs only after merge and the `v0.13.0` tag. Python 3.11 or newer is required.
 
 ## 1. Install the published alpha
 
-Install the pinned pre-release:
+After the `v0.13.0` tag has been published, install the stable release:
 
 ```bash
-python -m pip install --pre twincheck==0.12.0a1
+python -m pip install twincheck==0.13.0
 ```
+
+Before that tag is published, use the source-installation steps below to test the prepared release candidate.
 
 Check that the command is available:
 
@@ -43,7 +45,7 @@ If your environment does not expose installed scripts on PATH, use:
 python -m twincheck --help
 ```
 
-The core package has no runtime third-party dependencies. The optional `test` extra installs the JSON Schema validation dependency used by tests and benchmark tooling.
+The core package has no runtime third-party dependencies. Optional extras are available for JSON Schema testing, YAML OpenAPI input, MCP server support, documentation builds, and development lint/type checking.
 
 ## 3. Compare two command-line implementations
 

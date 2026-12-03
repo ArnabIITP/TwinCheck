@@ -1,6 +1,6 @@
 # TwinCheck — Project Plan
 
-**Status:** v0.12.0a1 alpha / local-first differential testing  
+**Status:** v0.13.0 stable release candidate (tag pending) / local-first differential testing  
 **Primary goal:** Make behavioral compatibility testing reproducible, practical, and evidence-based.  
 **Initial audience:** Developers replacing libraries or tools, language-runtime implementers, maintainers of ports/forks, and teams migrating parsers or data processors.
 

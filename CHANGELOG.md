@@ -2,9 +2,18 @@
 
 ## Unreleased
 
-- Consolidate tag-triggered release verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow.
-- Require the full supported Python/OS test matrix and verified distributions before publishing; create the GitHub Release only after PyPI publication succeeds.
-- Require the release tag to match the package version in `pyproject.toml`.
+## 0.13.0 - Stable release candidate (tag pending)
+
+- Prepare stable package version 0.13.0 and consolidate tag-triggered verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow while preserving the existing publish.yml Trusted Publisher identity.
+- Add a one-command stateful HTTP demo, ANSI/NO_COLOR-aware summaries, self-contained interactive HTML reports and GitHub Actions summary output.
+- Add repeat-run contract inference with reviewed sample evidence and typed UUID/ISO-8601 inference.
+- Add compatibility contract v2 with wildcard JSON Pointers, unordered and key-sorted arrays, absolute/relative numeric tolerances, typed value rules and latency budgets while keeping v1 contracts loadable.
+- Add TOML auto-discovery, OpenAPI 3.x initialization, and privacy-aware HAR sequence import.
+- Add standalone pytest, curl and Markdown reproducer exports and additive Python API revision 1.1.
+- Split stateful HTTP and exploration implementations into focused packages while retaining legacy import façades.
+- Add noun-verb CLI commands, hidden deprecated flat aliases, agent JSON verification and optional MCP tools.
+- Add MkDocs Material documentation and a Pages workflow that builds the demo report from the real self-contained demo command.
+- Add expanded CLI, contract, inference, config, import, report, API, and agent-verification tests plus Ruff and strict mypy CI gates.
 
 ## 0.12.0a1 - Pinned exploration protocol corpus v1 and public alpha release
 

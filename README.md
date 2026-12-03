@@ -33,11 +33,13 @@ Typical use cases include:
 
 **Requirements:** Python 3.11 or newer.
 
-Install the published alpha from PyPI:
+Install the stable release from PyPI after the `v0.13.0` tag has been published:
 
 ```bash
-python -m pip install --pre twincheck==0.12.0a1
+python -m pip install twincheck==0.13.0
 ```
+
+Before the release tag is published, use the source installation instructions below.
 
 Check the installed command:
 
@@ -57,7 +59,7 @@ Create a directory for the report files, then run the included command-line exam
 
 ```bash
 mkdir -p reports
-twincheck compare \
+twincheck diff cli \
   --reference "python examples/reference.py" \
   --candidate "python examples/candidate.py" \
   --strategy text \
