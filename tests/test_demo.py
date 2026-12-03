@@ -21,8 +21,10 @@ class DemoReportTests(unittest.TestCase):
             path = Path(folder) / "report.html"
             write_html_report(path, report)
             content = path.read_text(encoding="utf-8")
-            self.assertIn("Contract-masked evidence", content)
-            self.assertIn("Open raw observations", content)
+            self.assertIn("Contract-masked view", content)
+            self.assertIn("Raw observations", content)
+            self.assertIn("masked-toggle", content)
+            self.assertIn("raw-toggle", content)
             self.assertIn("Execution timeline", content)
             self.assertNotIn("<script src=", content)
 
