@@ -3,6 +3,8 @@ import hashlib
 import http.server
 import io
 import json
+import shlex
+import sys
 import tempfile
 import threading
 import unittest
@@ -28,6 +30,11 @@ from twincheck.stateful_explore import (
 
 
 class _CartHandler(http.server.BaseHTTPRequestHandler):
+    def _capture_namespace(self):
+        value = self.headers.get("X-TwinCheck-Run-Id")
+        if value:
+            self.server.namespace_values.append(value)
+
     def _send(self, status, payload, *, set_cookie=False):
         encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
@@ -42,6 +49,7 @@ class _CartHandler(http.server.BaseHTTPRequestHandler):
         return f"sid={self.server.cart_id}" in self.headers.get("Cookie", "")
 
     def do_POST(self):
+        self._capture_namespace()
         path = urlsplit(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length) if length else b""
@@ -76,6 +84,7 @@ class _CartHandler(http.server.BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_GET(self):
+        self._capture_namespace()
         path = urlsplit(self.path).path
         if path == "/__test/state":
             self._send(200, {"item_count": len(self.server.items), "total_delta": self.server.total_delta})
@@ -106,6 +115,7 @@ def _start_cart_server(cart_id, delta=0):
     server.cookie_protected_step_seen = False
     server.increment_on_get = False
     server.compound_defect = False
+    server.namespace_values = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread
@@ -763,6 +773,64 @@ class StatefulHttpTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 tampered_code = main(tampered_args)
             self.assertEqual(tampered_code, 2)
+
+    def test_namespace_header_is_shared_across_targets_and_unique_per_repeat(self):
+        sequence = _sequence()
+        source = json.dumps(sequence, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        report = run_http_sequence_comparison(
+            reference_url=f"http://127.0.0.1:{self.reference.server_port}",
+            candidate_url=f"http://127.0.0.1:{self.candidate.server_port}",
+            sequence=sequence,
+            sequence_sha256=hashlib.sha256(source).hexdigest(),
+            repeat=2,
+            contract=_contract(),
+            namespace_header="X-TwinCheck-Run-Id",
+        )
+        reference_ids = set(self.reference.namespace_values)
+        candidate_ids = set(self.candidate.namespace_values)
+        self.assertEqual(report["summary"]["differences_found"], 0)
+        self.assertEqual(reference_ids, candidate_ids)
+        self.assertEqual(len(reference_ids), 2)
+        self.assertTrue(all(value.startswith("twincheck-") for value in reference_ids))
+
+    def test_reset_commands_run_once_per_target_before_each_repeat(self):
+        sequence = _sequence()
+        source = json.dumps(sequence, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            reference_log = Path(folder) / "reference-reset.log"
+            candidate_log = Path(folder) / "candidate-reset.log"
+            reset_script = (
+                "import pathlib,sys;pathlib.Path(sys.argv[1]).open('a',encoding='utf-8').write('x')"
+            )
+            reference_command = shlex.join([sys.executable, "-c", reset_script, str(reference_log)])
+            candidate_command = shlex.join([sys.executable, "-c", reset_script, str(candidate_log)])
+            report = run_http_sequence_comparison(
+                reference_url=f"http://127.0.0.1:{self.reference.server_port}",
+                candidate_url=f"http://127.0.0.1:{self.candidate.server_port}",
+                sequence=sequence,
+                sequence_sha256=hashlib.sha256(source).hexdigest(),
+                repeat=2,
+                contract=_contract(),
+                reference_reset_command=reference_command,
+                candidate_reset_command=candidate_command,
+            )
+            self.assertEqual(report["summary"]["differences_found"], 0)
+            self.assertEqual(reference_log.read_text(encoding="utf-8"), "xx")
+            self.assertEqual(candidate_log.read_text(encoding="utf-8"), "xx")
+
+    def test_reset_command_failure_is_reported_without_capturing_command_output(self):
+        sequence = _sequence()
+        source = json.dumps(sequence, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        command = shlex.join([sys.executable, "-c", "import sys; print('private-output'); sys.exit(7)"])
+        with self.assertRaisesRegex(ValueError, "reference reset command failed"):
+            run_http_sequence_comparison(
+                reference_url=f"http://127.0.0.1:{self.reference.server_port}",
+                candidate_url=f"http://127.0.0.1:{self.candidate.server_port}",
+                sequence=sequence,
+                sequence_sha256=hashlib.sha256(source).hexdigest(),
+                contract=_contract(),
+                reference_reset_command=command,
+            )
 
     def test_sequence_validation_rejects_bad_methods_unknown_fields_and_bad_pointers(self):
         bad = _sequence()
