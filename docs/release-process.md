@@ -11,7 +11,7 @@ TwinCheck remains pre-1.0 software. The previously published package is `0.12.0a
 | CLI commands and flags | Documented user interface, but pre-1.0 and allowed to change between alpha releases. Breaking changes must be called out in the changelog and help text. |
 | JSON schemas in `docs/*-vN.schema.json` | Versioned artifact formats. Additive optional fields are allowed only when old artifacts remain valid. Breaking format or interpretation changes require a new schema major version/file and migration notes. |
 | Stateful sequence and regression-pack files | Their schema filenames define the file-format major version. Unsupported major versions must be rejected rather than silently reinterpreted. |
-| Python import API | API v1 is supported through names in `twincheck.api.__all__` and matching package-root exports. Breaking public names, signatures or documented return behavior require an API version increment and migration notes. Internal modules are not covered. |
+| Python import API | API v1 is supported through names in `twincheck.api.__all__` and matching package-root exports. Additive API revision 1.1 adds HTTP comparison, sequence comparison, exploration, inference, pack replay and HTML report functions. Breaking public names, signatures or documented return behavior require an API version increment and migration notes. Internal modules are not covered. |
 | Report semantics | Reports are evidence artifacts, not proofs of equivalence or complete records of hidden service state. Version the report schema before changing its meaning incompatibly. |
 
 Because the package is below 1.0, users should pin a package version for reproducible automation and review the changelog before upgrading. The documented Python API v1 has its own compatibility marker; report schemas are versioned independently.
@@ -30,7 +30,7 @@ The verifier checks that exactly one wheel and one source archive exist, runs `t
 
 ## GitHub Actions workflows
 
-- **CI** runs the test suite, synthetic regression protocols, and distribution verification on Linux/Python 3.11–3.13 and Windows/Python 3.11.
+- **CI** runs the test suite, Ruff static checks, strict mypy checks on the new typed modules, synthetic regression protocols, strict MkDocs builds and isolated distribution verification on Linux/Python 3.11–3.13 and Windows/Python 3.11.
 - **Publish to PyPI** runs only when a `v*` tag is pushed. It checks that the tag matches the version in `pyproject.toml`, runs the full Linux/Python 3.11–3.13 and Windows/Python 3.11 verification matrix, builds and verifies the distributions, publishes to PyPI with OIDC Trusted Publishing, and creates the GitHub Release with generated notes and attached wheel/source artifacts. The jobs are sequential: verification → PyPI → GitHub Release.
 - Ordinary pushes and pull-request merges do not publish to PyPI. A release tag must be pushed to the reviewed commit on `main` after the pull request has merged.
 

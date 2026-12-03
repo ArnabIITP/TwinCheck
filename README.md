@@ -75,7 +75,9 @@ The example candidate deliberately differs from the reference. TwinCheck should 
 
 For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 
-![TwinCheck workflow](docs/assets/architecture.svg)\n\n[View the live demo evidence report](https://arnabiitp.github.io/TwinCheck/demo-report.html) · [Read the documentation site](https://arnabiitp.github.io/TwinCheck/)\n\n## What TwinCheck can do today
+![TwinCheck workflow](docs/assets/architecture.svg)
+
+![25-second TwinCheck demo](docs/assets/twincheck-demo.gif)\n\n[View the live demo evidence report](https://arnabiitp.github.io/TwinCheck/demo-report.html) · [Read the documentation site](https://arnabiitp.github.io/TwinCheck/)\n\n## What TwinCheck can do today
 
 | Area | Current capability |
 | --- | --- |
@@ -89,7 +91,9 @@ For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 | Failure minimization | Reduce stable mismatches using bounded delta debugging |
 | Replay and regression evidence | Save JSON reports, export portable counterexample packs, and replay findings against explicitly supplied targets |
 | CI reporting | Produce human-readable summaries, JSON evidence and JUnit XML |
-| Python API | API v1.1 adds HTTP/sequence comparison, exploration, contract inference, pack replay and HTML reports |\n| Coding-agent integration | JSON agent verdicts with JSON Pointer evidence and optional MCP tools |\n| Configuration/import | TOML auto-discovery, OpenAPI 3.x initialization, and redacted HAR sequence imports |
+| Python API | API v1.1 adds HTTP/sequence comparison, exploration, contract inference, pack replay and HTML reports |
+| Coding-agent integration | JSON agent verdicts with JSON Pointer evidence and optional MCP tools |
+| Configuration/import | TOML auto-discovery, OpenAPI 3.x initialization, and redacted HAR sequence imports |
 
 The implementation is deliberately bounded. See [current limitations](docs/roadmap.md) and the [release and compatibility policy](docs/release-process.md) before relying on it in automation.
 

@@ -4,7 +4,7 @@ This guide gets TwinCheck running from a source checkout and walks through comma
 
 > TwinCheck is pre-1.0 software. The prepared stable release target is `0.13.0`; PyPI publication occurs only after merge and the `v0.13.0` tag. Python 3.11 or newer is required.
 
-## 1. Install the published alpha
+## 1. Install the stable release
 
 After the `v0.13.0` tag has been published, install the stable release:
 
