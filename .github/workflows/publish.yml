@@ -4,13 +4,75 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to publish (must match pyproject.toml, e.g. v0.13.0)"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  prepare-tag:
+    name: Prepare release tag from GitHub
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+    steps:
+      - name: Check out main source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Validate version and create tag
+        id: prepare
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          if os.environ["GITHUB_REF"] != "refs/heads/main":
+              raise SystemExit("Run this workflow from the main branch.")
+          with Path("pyproject.toml").open("rb") as source:
+              version = tomllib.load(source)["project"]["version"]
+          expected = f"v{version}"
+          raw_tag = os.environ["RELEASE_TAG"]
+          tag = raw_tag.strip()
+          if tag != raw_tag:
+              raise SystemExit("Release tag must not contain leading or trailing whitespace.")
+          if tag != expected:
+              raise SystemExit(
+                  f"Requested tag {tag!r} does not match package version {version!r}; "
+                  f"expected {expected!r}."
+              )
+          PY
+          if git rev-parse --quiet --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            existing_commit="$(git rev-list -n 1 "$RELEASE_TAG")"
+            if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
+              echo "Tag $RELEASE_TAG already exists at $existing_commit, not $GITHUB_SHA." >&2
+              exit 1
+            fi
+            echo "Tag $RELEASE_TAG already points at this main commit; reusing it."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$RELEASE_TAG" -m "TwinCheck $RELEASE_TAG" "$GITHUB_SHA"
+            git push origin "$RELEASE_TAG"
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
   verify:
     name: Test and verify distribution
+    needs: [prepare-tag]
+    if: ${{ always() && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -28,12 +90,14 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.prepare-tag.outputs.tag || github.ref }}
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Verify tag matches package version
+        env:
+          RELEASE_TAG: ${{ needs.prepare-tag.outputs.tag || github.ref_name }}
         run: |
           python - <<'PY'
           import os
@@ -42,7 +106,7 @@ jobs:
 
           with Path("pyproject.toml").open("rb") as source:
               version = tomllib.load(source)["project"]["version"]
-          tag = os.environ["GITHUB_REF_NAME"]
+          tag = os.environ["RELEASE_TAG"]
           expected = f"v{version}"
           if tag != expected:
               raise SystemExit(f"tag {tag!r} does not match package version {version!r}; expected {expected!r}")
@@ -90,7 +154,8 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: verify
+    needs: [prepare-tag, verify]
+    if: ${{ always() && needs.verify.result == 'success' && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -102,7 +167,7 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.prepare-tag.outputs.tag || github.ref }}
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -117,7 +182,8 @@ jobs:
 
   github-release:
     name: Create GitHub Release
-    needs: publish-pypi
+    needs: [prepare-tag, publish-pypi]
+    if: ${{ always() && needs.publish-pypi.result == 'success' && (github.event_name == 'push' || needs.prepare-tag.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -125,7 +191,7 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ needs.prepare-tag.outputs.tag || github.ref }}
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
@@ -138,7 +204,9 @@ jobs:
       - name: Publish GitHub Release with artifacts
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
+          tag_name: ${{ needs.prepare-tag.outputs.tag || github.ref_name }}
           draft: false
+          prerelease: true
           generate_release_notes: true
           files: dist/*
           fail_on_unmatched_files: true
