@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, TextIO
@@ -20,19 +21,23 @@ def report_as_json(report: dict[str, Any]) -> str:
     return json.dumps(report, indent=2, ensure_ascii=False)
 
 
-def print_summary(report: dict[str, Any], *, stream: TextIO) -> None:
+def print_summary(report: dict[str, Any], *, stream: TextIO, color: bool | None = None) -> None:
     findings = report["findings"]
     summary = report["summary"]
-    print("TwinCheck differential report", file=stream)
+    if color is None:
+        color = bool(getattr(stream, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+    def paint(value: str, code: str) -> str:
+        return f"\033[{code}m{value}\033[0m" if color else value
+    print(paint("TwinCheck differential report", "1;36"), file=stream)
     print("=" * 34, file=stream)
-    print(f"Strategy:          {report['strategy']}", file=stream)
-    print(f"Seed:              {report['seed']}", file=stream)
+    print(f"Strategy:          {report.get('strategy', report.get('input_source', 'stateful-http-sequence'))}", file=stream)
+    print(f"Seed:              {report.get('seed', report.get('demo', {}).get('seed', 'not recorded'))}", file=stream)
     print(f"Repeat runs:       {report.get('repeat', 1)}", file=stream)
     contract = report.get("compatibility_contract", {})
     contract_name = contract.get("name", "default") if isinstance(contract, dict) else "default"
     contract_hash = report.get("compatibility_contract_sha256")
     print(f"Contract:          {contract_name}" + (f" [{contract_hash[:12]}]" if isinstance(contract_hash, str) else ""), file=stream)
-    print(f"Cases executed:    {report['cases_executed']}", file=stream)
+    print(f"Cases executed:    {report.get('cases_executed', len(report.get('executions', [])))}", file=stream)
     print(f"Differences found: {summary['differences_found']}", file=stream)
     if summary.get("unstable_reference_findings") or summary.get("unstable_candidate_findings"):
         print(
@@ -47,12 +52,20 @@ def print_summary(report: dict[str, Any], *, stream: TextIO) -> None:
         print(f"Output limit:       {summary['output_limit_findings']} finding(s)", file=stream)
     print(f"Elapsed:           {report['elapsed_seconds']:.3f}s", file=stream)
     for index, finding in enumerate(findings[:10], start=1):
-        preview = finding["input"].encode("unicode_escape").decode("ascii")
-        if len(preview) > 100:
-            preview = preview[:97] + "..."
+        preview = finding.get("input")
+        if isinstance(preview, str):
+            preview = preview.encode("unicode_escape").decode("ascii")
+            if len(preview) > 100:
+                preview = preview[:97] + "..."
+            preview_label = f"    input: {preview!r}"
+        else:
+            steps = finding.get("step_results", [])
+            differing = next((step.get("name") for step in steps if step.get("differences")), None)
+            preview_label = f"    first differing step: {differing or 'see evidence report'}"
         minimized = " (minimized)" if finding.get("minimized") else ""
-        print(f"\n[{index}] {', '.join(finding['differences'])}{minimized}", file=stream)
-        print(f"    input: {preview!r}", file=stream)
+        categories = ", ".join(str(item) for item in finding.get("differences", []))
+        print(f"\n[{index}] {paint(categories, '31;1')}{minimized}", file=stream)
+        print(preview_label, file=stream)
     if len(findings) > 10:
         print(f"\n... {len(findings) - 10} additional finding(s) in the JSON report", file=stream)
 
@@ -65,7 +78,6 @@ def write_junit_report(path: str | Path, report: dict[str, Any]) -> None:
     Store the JSON report as the evidence artifact.
     """
     executions = report.get("executions", [])
-    by_index = {finding["case_index"]: finding for finding in report.get("findings", [])}
     failures = sum(1 for item in executions if item.get("differences"))
     suite = ET.Element("testsuite", {
         "name": "TwinCheck",
