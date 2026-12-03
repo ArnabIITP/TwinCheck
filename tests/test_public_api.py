@@ -12,6 +12,13 @@ from pathlib import Path
 import twincheck
 from twincheck import (
     API_VERSION,
+    API_REVISION,
+    compare_http,
+    compare_sequence,
+    explore_sequence,
+    infer_contract,
+    replay_pack,
+    write_html_report,
     CONTRACT_SCHEMA_VERSION,
     CompatibilityContract,
     OutputContract,
@@ -28,6 +35,7 @@ from twincheck import api
 class PublicAPITests(unittest.TestCase):
     def test_api_version_and_root_exports_match_api_module(self):
         self.assertEqual(API_VERSION, 1)
+        self.assertEqual(API_REVISION, "1.1")
         self.assertEqual(twincheck.API_VERSION, api.API_VERSION)
         self.assertEqual(set(api.__all__), set(twincheck.__all__) - {"__version__"})
         for name in api.__all__:
@@ -106,6 +114,16 @@ class PublicAPITests(unittest.TestCase):
             write_junit_report(junit_path, report)
             self.assertEqual(json.loads(json_path.read_text(encoding="utf-8")), report)
             self.assertEqual(ET.parse(junit_path).getroot().tag, "testsuite")
+
+    def test_additive_api_v11_surface_and_inference(self):
+        for function in (compare_http, compare_sequence, explore_sequence, infer_contract, replay_pack, write_html_report):
+            self.assertTrue(callable(function))
+        contract, samples = infer_contract([
+            {"id": "00000000-0000-4000-8000-000000000001"},
+            {"id": "00000000-0000-4000-8000-000000000002"},
+        ])
+        self.assertEqual(dict(contract.stdout.value_rules)["/id"].type, "uuid")
+        self.assertEqual(samples["observation_count"], 2)
 
 
 if __name__ == "__main__":
