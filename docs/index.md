@@ -44,6 +44,8 @@ TwinCheck runs a reference implementation and a candidate replacement against th
 
 ![TwinCheck differential-testing flow](assets/architecture.svg)
 
+![25-second TwinCheck demo](assets/twincheck-demo.gif)
+
 1. Provide trusted reference and candidate targets.
 2. Run the same deterministic inputs or stateful request sequence against each.
 3. Compare outputs, exit codes, status codes, selected headers, timing, and captured state transitions.

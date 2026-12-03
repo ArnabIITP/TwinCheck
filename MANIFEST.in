@@ -10,6 +10,6 @@ include mkdocs.yml
 recursive-include src *.py
 recursive-include tests *.py
 recursive-include scripts *.py
-recursive-include docs *.md *.json *.svg *.tape
+recursive-include docs *.md *.json *.svg *.gif *.tape
 recursive-include examples *.md *.json
 recursive-include benchmarks *.md *.py *.json

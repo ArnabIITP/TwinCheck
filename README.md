@@ -77,7 +77,7 @@ For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 
 ![TwinCheck workflow](docs/assets/architecture.svg)
 
-![25-second TwinCheck demo](docs/assets/twincheck-demo.gif)
+![25-second TwinCheck demo](https://arnabiitp.github.io/TwinCheck/assets/twincheck-demo.gif)
 
 | Area | Current capability |
 | --- | --- |
