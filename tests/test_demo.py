@@ -43,6 +43,22 @@ class DemoReportTests(unittest.TestCase):
             self.assertNotIn(value, rendered)
         self.assertIn("<redacted>", rendered)
 
+    def test_masked_html_view_redacts_json_encoded_cli_inputs(self):
+        from twincheck.html_report import _masked
+
+        report = {
+            "findings": [{
+                "input": '{"email":"person@example.test","password":"plain-input-secret",'
+                         '"profile":{"api_token":"nested-input-token"},"safe":"keep-me"}'
+            }]
+        }
+        masked = _masked(report)
+        rendered = str(masked)
+        self.assertNotIn("plain-input-secret", rendered)
+        self.assertNotIn("nested-input-token", rendered)
+        self.assertIn("<redacted>", rendered)
+        self.assertIn("keep-me", rendered)
+
     def test_masked_html_view_applies_wildcards_and_value_rules(self):
         from twincheck.html_report import _masked
 

@@ -133,6 +133,16 @@ def _masked(report: dict[str, Any]) -> dict[str, Any]:
                         _apply_value_rule(parsed, pointer, rule_type)
                     _redact_sensitive_fields(parsed)
                     value[key] = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+                elif key == "input" and isinstance(item, str):
+                    # CLI inputs are retained as strings in evidence reports. When an
+                    # input is JSON, mask sensitive-key values in the safe view too.
+                    try:
+                        parsed = json.loads(item)
+                    except (json.JSONDecodeError, RecursionError):
+                        continue
+                    if isinstance(parsed, (dict, list)):
+                        _redact_sensitive_fields(parsed)
+                        value[key] = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
                 else:
                     walk(item)
         elif isinstance(value, list):
