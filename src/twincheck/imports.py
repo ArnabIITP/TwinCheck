@@ -223,7 +223,7 @@ def init_from_openapi(path: str | Path, output_dir: str | Path = ".") -> dict[st
     if not sequence_steps and endpoint_records:
         # A valid editable starter is preferable to an invalid empty sequence.
         first = endpoint_records[0]
-        first_path = re.sub(r"\\{[^{}]+\\}", "example", str(first["path"]))
+        first_path = re.sub(r"\{[^{}]+\}", "example", str(first["path"]))
         sequence_steps.append({
             "name": _normal_name(str(first["operation_id"]))[:60] or "openapi-starter",
             "method": first["method"],
