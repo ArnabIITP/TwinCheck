@@ -1,6 +1,6 @@
 # TwinCheck — Project Plan
 
-**Status:** v0.12.0a1 alpha / local-first differential testing  
+**Status:** v0.13.0 pre-1.0 release candidate on `work` (release tag pending) / local-first differential testing  
 **Primary goal:** Make behavioral compatibility testing reproducible, practical, and evidence-based.  
 **Initial audience:** Developers replacing libraries or tools, language-runtime implementers, maintainers of ports/forks, and teams migrating parsers or data processors.
 
@@ -101,7 +101,7 @@ Known limits: response-shape fingerprints are not source-code instrumentation; m
 - Version the documented exports with API_VERSION and add compatibility tests for root and module imports.
 - Verify the API from the built wheel outside the source checkout.
 
-Known limits: stateful HTTP comparison and exploration remain CLI-only. The public API returns the existing versioned evidence-report dictionary; report-schema compatibility is governed separately.
+Known limits: API revision 1.1 adds local HTTP and stateful workflow operations while retaining the versioned evidence-report dictionary. Report-schema compatibility is governed separately from the Python API marker.
 
 ### v0.12 — Pinned exploration protocol and synthetic corpus (implemented alpha)
 
@@ -113,10 +113,24 @@ Known limits: stateful HTTP comparison and exploration remain CLI-only. The publ
 
 Known limits: the corpus exercises one small in-memory cart API; the paired-field scenario is seeded to a known adaptive schedule. This is protocol validation, not external effectiveness evaluation.
 
-### Next — API expansion and independent review
+### v0.13 — integrated developer workflow and API revision 1.1 (implemented on `work`)
+
+- [x] Prepare package version 0.13.0 and a tag-gated `publish.yml` workflow that verifies the tag/version match, runs the verification matrix, publishes through PyPI Trusted Publishing, and creates a GitHub Release only after PyPI succeeds. The release is not published until the reviewed changes are merged and the version tag is pushed.
+- [x] Add a self-contained local HTTP demo, ANSI/NO_COLOR terminal summaries, offline HTML reports, and GitHub Actions step-summary output.
+- [x] Add repeated-reference contract inference with bounded, reviewable sample evidence and typed UUID/ISO-8601 recognition.
+- [x] Add backward-compatible contract schema v2: wildcard JSON Pointers, unordered/key-sorted arrays, numeric tolerances, typed values, and latency limits.
+- [x] Add TOML configuration auto-discovery, OpenAPI 3.x initialization, redacted HAR import, reset-command hooks, and per-run header namespacing.
+- [x] Add standalone pytest/curl/Markdown reproducers and the additive Python API revision 1.1 for HTTP comparison, stateful sequence comparison/exploration, contract inference, pack replay, HTML reports, and agent verdict helpers.
+- [x] Split HTTP and exploration internals into focused packages while preserving the legacy façade import paths; introduce the noun-verb CLI and retain old flat commands as deprecated aliases.
+- [x] Add coding-agent JSON verification and optional local MCP tools; add the MkDocs Material site, architecture diagram, and live-generated terminal demonstration.
+- [x] Extend tests and CI checks for the new surfaces, distribution contents, documentation build, and supported Python/OS matrix.
+
+Known limits: v0.13.0 remains pre-1.0. The release workflow is prepared but no `v0.13.0` tag or PyPI publication exists yet. The synthetic protocol fixtures are not independent real-world benchmark evidence; TwinCheck is not a sandbox.
+
+### Next — independent review and broader validation
 
 - Build a broader, independently reviewable synthetic corpus before making external benchmark claims.
-- Extend the public API to stateful HTTP workflows only after defining stable request, result and error types.
+- Review the additive API revision 1.1 request, result, and error behavior before making the API a 1.0 compatibility commitment.
 - Improve reset-state evidence and test it against more failure modes than HTTP 2xx checks alone.
 - Expand observation-driven mutation beyond the current bounded paired scalar-boundary heuristic.
 
@@ -146,12 +160,12 @@ Known limits: the corpus exercises one small in-memory cart API; the paired-fiel
 
 ## 6. Technical architecture
 
-- `generators.py`: deterministic strategies and corpus loading.
-- `runner.py`: parsed argv, process invocation, stdin/argument input, timeout, raw observations.
-- `compare.py`: output normalization, discrepancy categories, and minimization.
-- `engine.py`: orchestration, per-case findings, aggregate summary and limitations.
-- `report.py`: stable JSON serialization and terminal summary.
-- `cli.py`: argument parsing, exit codes, and output destinations.
+- `generators.py`, `runner.py`, `compare.py`, and `engine.py`: deterministic input generation, bounded execution, behavioral comparison, minimization, orchestration, and findings.
+- `http/`: focused request sequencing, sessions, reset handling, and HTTP runners; `stateful_http.py` remains a compatibility façade.
+- `explore/`: variant generation, feedback, scheduling, and shrinking; `stateful_explore.py` remains a compatibility façade.
+- `contract.py`, `inference.py`, `config.py`, and `imports.py`: versioned policies, inference, TOML configuration, and local OpenAPI/HAR imports.
+- `report.py`, `html_report.py`, `exports.py`, `agent_verification.py`, and `mcp_server.py`: evidence, standalone reproducers, agent verdicts, and optional MCP integration.
+- `cli.py`: preferred noun-verb commands, deprecated aliases, exit codes, and output destinations.
 
 The dependency direction is inward: the CLI calls the engine; the engine combines generators, runner, comparison logic, and reporting. Core execution uses only the Python standard library.
 
@@ -230,11 +244,11 @@ GitHub stars and downloads are useful reach signals but do not substitute for th
 
 ## 12. Immediate next actions
 
-1. Keep the API v1 contract and the v0.12 synthetic protocol passing in the full CI matrix.
-2. Seek independent review of the corpus design and its blind spots before extending benchmark claims.
-3. Gather maintainer feedback on API report and error contracts before exposing stateful HTTP operations.
-4. Evaluate isolation and resource-control requirements separately from ordinary correctness features.
-5. Publish only after artifact review and explicit maintainer approval.
+1. Complete the final source, packaging, privacy, documentation, and release-workflow audit for the v0.13.0 candidate on `work`.
+2. Keep the complete Linux/Python 3.11–3.13 and Windows/Python 3.11 CI matrix, strict documentation build, distribution verifier, and security workflow green.
+3. Open the reviewed `work` → `main` pull request only after the audit is complete; leave merge approval to the repository maintainer.
+4. After the pull request is reviewed and merged, tag the reviewed `main` commit as `v0.13.0` to invoke the separate PyPI/GitHub Release workflow.
+5. Continue independent review of the synthetic corpus and isolation/resource-control requirements before making broader benchmark or sandbox claims.
 
 ## v0.7 — portable stateful regression workflow
 

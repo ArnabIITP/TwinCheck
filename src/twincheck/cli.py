@@ -20,11 +20,20 @@ from .stateful_http import load_sequence, run_http_sequence_comparison, validate
 from .stateful_explore import run_http_sequence_exploration
 from .generators import STRATEGIES
 from .report import print_summary, report_as_json, write_junit_report, write_json_report
+from .html_report import write_github_summary, write_html_report
+from .demo import run_demo
+from .agent_verification import build_agent_verdict
+from .mcp_server import run_mcp_server
+from .inference import infer_contract_from_samples
+from .runner import parse_command, run_program
+from .config import load_config
+from .imports import init_from_openapi, import_har
+from .exports import export_finding
 
 
-def _add_process_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--reference", required=True, help="reference program command")
-    parser.add_argument("--candidate", required=True, help="candidate program command under test")
+def _add_process_options(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
+    parser.add_argument("--reference", required=required, help="reference program command")
+    parser.add_argument("--candidate", required=required, help="candidate program command under test")
     parser.add_argument("--timeout", type=float, default=5.0, help="timeout per process, in seconds (default: 5)")
     parser.add_argument("--repeat", type=int, default=1, help="run each target this many times per input to detect observable instability (default: 1)")
     parser.add_argument("--max-output-bytes", type=int, default=1_000_000, help="maximum retained bytes per output stream and process (default: 1000000)")
@@ -101,6 +110,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_compare.add_argument("--candidate-url", required=True, help="candidate origin, e.g. http://127.0.0.1:8002")
     sequence_compare.add_argument("--sequence", required=True, help="stateful sequence definition JSON file")
     sequence_compare.add_argument("--reset-sequence", help="optional reset workflow; may embed a read-only health contract to verify state after each reset")
+    sequence_compare.add_argument("--namespace-header", help="add a deterministic per-repeat namespace header shared by both targets")
+    sequence_compare.add_argument("--reference-reset-command", help="trusted command run before each repeat for the reference target; parsed without a shell")
+    sequence_compare.add_argument("--candidate-reset-command", help="trusted command run before each repeat for the candidate target; parsed without a shell")
     sequence_compare.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not recorded in reports")
     sequence_compare.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare (content-type is always compared)")
     sequence_compare.add_argument("--timeout", type=float, default=5.0, help="timeout per HTTP request, in seconds (default: 5)")
@@ -124,6 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_explore.add_argument("--candidate-url", required=True, help="candidate origin, e.g. http://127.0.0.1:8002")
     sequence_explore.add_argument("--sequence", required=True, help="base stateful workflow definition JSON file")
     sequence_explore.add_argument("--reset-sequence", required=True, help="reset workflow run before every test; embed a health contract to verify state beyond HTTP status")
+    sequence_explore.add_argument("--namespace-header", help="add a deterministic per-repeat namespace header shared by both targets")
+    sequence_explore.add_argument("--reference-reset-command", help="trusted command run before every case for the reference target")
+    sequence_explore.add_argument("--candidate-reset-command", help="trusted command run before every case for the candidate target")
     sequence_explore.add_argument("--allow-side-effects", action="store_true", help="acknowledge that exploration sends repeated state-changing requests to local services")
     sequence_explore.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not recorded in reports")
     sequence_explore.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare")
@@ -154,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_replay.add_argument("--report", required=True, help="TwinCheck stateful HTTP report with a saved finding")
     sequence_replay.add_argument("--finding", type=int, default=1, help="1-based finding number (default: 1)")
     sequence_replay.add_argument("--reset-sequence", help="optional reset workflow; if the report pins one, its canonical definition must match")
+    sequence_replay.add_argument("--namespace-header", help="namespace every replay repeat with a shared request header")
+    sequence_replay.add_argument("--reference-reset-command", help="trusted command run before each replay for the reference target")
+    sequence_replay.add_argument("--candidate-reset-command", help="trusted command run before each replay for the candidate target")
     sequence_replay.add_argument("--reference-url", required=True, help="reference loopback origin")
     sequence_replay.add_argument("--candidate-url", required=True, help="candidate loopback origin")
     sequence_replay.add_argument("--allow-side-effects", action="store_true", help="acknowledge that replayed requests may create, update, or delete local data")
@@ -202,6 +220,9 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--reference-url", required=True, help="reference loopback origin")
     replay_sequence_pack.add_argument("--candidate-url", required=True, help="candidate loopback origin")
     replay_sequence_pack.add_argument("--allow-side-effects", action="store_true", help="acknowledge that the saved sequence may change local service state")
+    replay_sequence_pack.add_argument("--namespace-header", help="namespace every replay repeat with a shared request header")
+    replay_sequence_pack.add_argument("--reference-reset-command", help="trusted command run before each replay for the reference target")
+    replay_sequence_pack.add_argument("--candidate-reset-command", help="trusted command run before each replay for the candidate target")
     replay_sequence_pack.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not stored")
     replay_sequence_pack.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare")
     replay_sequence_pack.add_argument("--timeout", type=float, default=5.0, help="timeout per HTTP request")
@@ -211,6 +232,183 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
 
+    verify_parser = subparsers.add_parser("verify", help="summarize a TwinCheck report for a coding agent")
+    verify_parser.add_argument("report", nargs="?", default="-", help="JSON report path; '-' reads standard input")
+    verify_parser.add_argument("--agent-json", action="store_true", help="emit compact machine-readable verdict JSON")
+
+    subparsers.add_parser("mcp", help="run the optional local MCP server over stdio")
+
+    export_parser = subparsers.add_parser("export", help="export a finding as a standalone reproducer")
+    export_parser.add_argument("--format", required=True, choices=("pytest", "curl", "markdown"))
+    export_parser.add_argument("report", help="JSON report produced by TwinCheck")
+    export_parser.add_argument("--output", required=True, help="output file for the reproducer")
+    export_parser.add_argument("--finding", type=int, default=1, help="1-based finding number (default: 1)")
+
+    run_config = subparsers.add_parser("run", help="run a comparison configured in twincheck.toml")
+    run_config.add_argument("--config", help="TOML config path (auto-discovers ./twincheck.toml when omitted)")
+
+    init_parser = subparsers.add_parser("init", help="generate TwinCheck files from an OpenAPI 3.x description")
+    init_parser.add_argument("--openapi", required=True, help="local OpenAPI 3.x JSON or YAML file")
+    init_parser.add_argument("--output-dir", default=".", help="directory for generated endpoint, sequence, schema and config files")
+
+    import_parser = subparsers.add_parser("import", help="import supported traffic descriptions")
+    import_commands = import_parser.add_subparsers(dest="import_command", required=True)
+    import_har_parser = import_commands.add_parser("har", help="convert a local HAR archive to a redacted stateful sequence")
+    import_har_parser.add_argument("har_file", help="HAR file to import")
+    import_har_parser.add_argument("--output", default="har-sequence.json", help="generated stateful sequence path")
+
+    contract_parser = subparsers.add_parser("contract", help="infer or validate compatibility contracts")
+    contract_commands = contract_parser.add_subparsers(dest="contract_command", required=True)
+    infer = contract_commands.add_parser("infer", help="infer variable JSON pointers from repeated reference runs")
+    infer.add_argument("--reference", required=True, help="reference command to execute repeatedly")
+    infer.add_argument("--input", default=None, help="fixed UTF-8 stdin input for each run")
+    infer.add_argument("--input-file", help="read fixed stdin input from a local file")
+    infer.add_argument("--runs", type=int, default=3, help="number of identical reference executions (minimum 2, default 3)")
+    infer.add_argument("--timeout", type=float, default=5.0, help="timeout per execution")
+    infer.add_argument("--name", default="inferred-compatibility", help="name for the inferred contract")
+    infer.add_argument("--output", default="compatibility-contract.json", help="contract output file")
+    infer.add_argument("--samples-output", default="compatibility-contract.samples.json", help="reviewable sample evidence output")
+    validate = contract_commands.add_parser("validate", help="validate a v1 or v2 compatibility contract")
+    validate.add_argument("contract_file", help="local JSON compatibility contract")
+    # Preferred noun-verb command surface. Legacy flat commands remain callable below,
+    # but are hidden from top-level help and emit a deprecation notice.
+    diff_parser = subparsers.add_parser("diff", help="compare CLI programs, HTTP endpoints, or stateful sequences")
+    diff_commands = diff_parser.add_subparsers(dest="diff_command", required=True)
+
+    diff_cli = diff_commands.add_parser("cli", help="differentially test two command-line programs")
+    _add_process_options(diff_cli)
+    diff_cli.add_argument("--cases", type=int, default=100)
+    diff_cli.add_argument("--seed", type=int, default=0)
+    diff_cli.add_argument("--strategy", choices=STRATEGIES, default="mixed")
+    diff_cli.add_argument("--corpus")
+    diff_cli.add_argument("--schema")
+    diff_cli.add_argument("--minimize", action="store_true")
+    diff_cli.add_argument("--max-minimize", type=int, default=1)
+    diff_cli.add_argument("--max-minimization-trials", type=int, default=30)
+
+    diff_http = diff_commands.add_parser("http", help="compare loopback HTTP endpoints with generated JSON requests")
+    diff_http.add_argument("--reference-url", required=True)
+    diff_http.add_argument("--candidate-url", required=True)
+    diff_http.add_argument("--schema", required=True)
+    diff_http.add_argument("--method", choices=("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"), default="POST")
+    diff_http.add_argument("--path", default="/")
+    diff_http.add_argument("--header", action="append", default=[])
+    diff_http.add_argument("--response-header", action="append", default=[])
+    diff_http.add_argument("--cases", type=int, default=100)
+    diff_http.add_argument("--seed", type=int, default=0)
+    diff_http.add_argument("--timeout", type=float, default=5.0)
+    diff_http.add_argument("--repeat", type=int, default=1)
+    diff_http.add_argument("--max-output-bytes", type=int, default=1_000_000)
+    diff_http.add_argument("--output")
+    diff_http.add_argument("--junit")
+    diff_http.add_argument("--format", choices=("text", "json"), default="text")
+    diff_http.add_argument("--contract")
+
+    diff_sequence = diff_commands.add_parser("sequence", help="compare stateful HTTP request sequences")
+    diff_sequence.add_argument("--reference-url", required=True)
+    diff_sequence.add_argument("--candidate-url", required=True)
+    diff_sequence.add_argument("--sequence", required=True)
+    diff_sequence.add_argument("--reset-sequence")
+    diff_sequence.add_argument("--namespace-header")
+    diff_sequence.add_argument("--reference-reset-command")
+    diff_sequence.add_argument("--candidate-reset-command")
+    diff_sequence.add_argument("--header", action="append", default=[])
+    diff_sequence.add_argument("--response-header", action="append", default=[])
+    diff_sequence.add_argument("--timeout", type=float, default=5.0)
+    diff_sequence.add_argument("--repeat", type=int, default=1)
+    diff_sequence.add_argument("--max-output-bytes", type=int, default=100_000)
+    diff_sequence.add_argument("--output")
+    diff_sequence.add_argument("--junit")
+    diff_sequence.add_argument("--format", choices=("text", "json"), default="text")
+    diff_sequence.add_argument("--contract")
+
+    explore_alias = subparsers.add_parser("explore", help="explore resettable stateful HTTP workflows")
+    explore_alias.add_argument("--reference-url", required=True)
+    explore_alias.add_argument("--candidate-url", required=True)
+    explore_alias.add_argument("--sequence", required=True)
+    explore_alias.add_argument("--reset-sequence", required=True)
+    explore_alias.add_argument("--namespace-header")
+    explore_alias.add_argument("--reference-reset-command")
+    explore_alias.add_argument("--candidate-reset-command")
+    explore_alias.add_argument("--allow-side-effects", action="store_true")
+    explore_alias.add_argument("--header", action="append", default=[])
+    explore_alias.add_argument("--response-header", action="append", default=[])
+    explore_alias.add_argument("--cases", type=int, default=40)
+    explore_alias.add_argument("--seed", type=int, default=0)
+    explore_alias.add_argument("--timeout", type=float, default=5.0)
+    explore_alias.add_argument("--repeat", type=int, default=1)
+    explore_alias.add_argument("--max-output-bytes", type=int, default=100_000)
+    explore_alias.add_argument("--contract")
+    explore_alias.add_argument("--minimize", action="store_true")
+    explore_alias.add_argument("--max-findings-to-minimize", type=int, default=3)
+    explore_alias.add_argument("--max-minimization-trials", type=int, default=30)
+    explore_alias.add_argument("--mode", choices=("static", "adaptive"), default="static")
+    explore_alias.add_argument("--max-adaptive-candidates", type=int, default=8)
+    explore_alias.add_argument("--max-run-seconds", type=float, default=300.0)
+    explore_alias.add_argument("--output")
+    explore_alias.add_argument("--junit")
+    explore_alias.add_argument("--format", choices=("text", "json"), default="text")
+
+    pack_parser = subparsers.add_parser("pack", help="export, replay, or convert regression packs")
+    pack_commands = pack_parser.add_subparsers(dest="pack_command", required=True)
+    pack_export = pack_commands.add_parser("export", help="export a CLI or HTTP counterexample pack")
+    pack_export.add_argument("--kind", choices=("cli", "http"), default="cli")
+    pack_export.add_argument("--report", required=True)
+    pack_export.add_argument("--finding", type=int, default=1)
+    pack_export.add_argument("--output", required=True)
+
+    pack_replay = pack_commands.add_parser("replay", help="replay a CLI or stateful HTTP regression pack")
+    pack_replay.add_argument("--kind", choices=("cli", "http"), default="cli")
+    pack_replay.add_argument("--pack", required=True)
+    _add_process_options(pack_replay, required=False)
+    pack_replay.add_argument("--cases", type=int, default=100)
+    pack_replay.add_argument("--seed", type=int, default=0)
+    pack_replay.add_argument("--strategy", choices=STRATEGIES, default="mixed")
+    pack_replay.add_argument("--corpus")
+    pack_replay.add_argument("--reference-url")
+    pack_replay.add_argument("--candidate-url")
+    pack_replay.add_argument("--allow-side-effects", action="store_true")
+    pack_replay.add_argument("--header", action="append", default=[])
+    pack_replay.add_argument("--response-header", action="append", default=[])
+    pack_replay.add_argument("--namespace-header")
+    pack_replay.add_argument("--reference-reset-command")
+    pack_replay.add_argument("--candidate-reset-command")
+    pack_replay.set_defaults(max_output_bytes=100_000)
+
+    for export_name, export_format in (("to-pytest", "pytest"), ("to-curl", "curl")):
+        pack_convert = pack_commands.add_parser(export_name, help=f"export a standalone {export_format} reproducer")
+        pack_convert.set_defaults(export_format=export_format)
+        pack_convert.add_argument("report")
+        pack_convert.add_argument("--output", required=True)
+        pack_convert.add_argument("--finding", type=int, default=1)
+
+    demo = subparsers.add_parser("demo", help="run a self-contained stateful HTTP regression demonstration")
+    demo.add_argument("--seed", type=int, default=17, help="recorded demonstration seed (default: 17)")
+    demo.add_argument("--output", help="write JSON evidence to this path")
+    demo.add_argument("--junit", help="write JUnit XML to this path")
+    demo.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
+
+    # Report presentation options are available consistently on all commands.
+    for command_parser in subparsers.choices.values():
+        command_parser.add_argument("--html", help="write a self-contained offline HTML evidence report")
+        command_parser.add_argument("--github-summary", action="store_true", help="append Markdown to GITHUB_STEP_SUMMARY")
+        color_group = command_parser.add_mutually_exclusive_group()
+        color_group.add_argument("--color", dest="color", action="store_true", help="force ANSI color in text output")
+        color_group.add_argument("--no-color", dest="color", action="store_false", help="disable ANSI color in text output")
+        command_parser.set_defaults(color=None)
+
+    hidden_legacy = {
+        "compare", "compare-http", "compare-http-sequence", "explore-http-sequence",
+        "replay-http-sequence", "replay", "export-pack", "replay-pack",
+        "export-http-sequence-pack", "replay-http-sequence-pack",
+    }
+    subparsers._choices_actions = [
+        action for action in subparsers._choices_actions
+        if getattr(action, "dest", None) not in hidden_legacy
+    ]
+    # Keep deprecated commands parseable but omit them from generated usage.
+    visible = [name for name in subparsers.choices if name not in hidden_legacy]
+    subparsers.metavar = "{" + ",".join(visible) + "}"
     return parser
 
 
@@ -219,14 +417,23 @@ def _write_outputs(args: argparse.Namespace, report: dict[str, object]) -> int:
         write_json_report(args.output, report)  # type: ignore[arg-type]
     if args.junit:
         write_junit_report(args.junit, report)  # type: ignore[arg-type]
+    if getattr(args, "html", None):
+        write_html_report(args.html, report)  # type: ignore[arg-type]
+    if getattr(args, "github_summary", False):
+        write_github_summary(report)  # type: ignore[arg-type]
     if args.format == "json":
         print(report_as_json(report))  # type: ignore[arg-type]
     else:
-        print_summary(report, stream=sys.stdout)  # type: ignore[arg-type]
+        print_summary(report, stream=sys.stdout, color=getattr(args, "color", None))  # type: ignore[arg-type]
         if args.output:
             print(f"\nJSON report: {Path(args.output)}")
         if args.junit:
             print(f"JUnit report: {Path(args.junit)}")
+        if getattr(args, "html", None):
+            print(f"HTML report: {Path(args.html)}")
+    if args.subcommand == "demo":
+        print("\nThe mismatch is intentional: the second cart read exposes the read-side-effect regression.")
+        return 0
     return 1 if report["findings"] else 0  # type: ignore[index]
 
 
@@ -314,10 +521,257 @@ def _run_replay_pack(args: argparse.Namespace) -> dict[str, object]:
     return report
 
 
+def _run_configured(args: argparse.Namespace) -> int:
+    config, config_path = load_config(args.config)
+    if not config:
+        raise ValueError("no twincheck.toml was found; pass --config or create one in the working directory")
+    base = config_path.parent if config_path is not None else Path.cwd()
+
+    def local_path(value: str | None) -> str | None:
+        if value is None:
+            return None
+        candidate = Path(value)
+        return str(candidate if candidate.is_absolute() else base / candidate)
+
+    contract_path = local_path(config.get("contract", {}).get("file"))
+    contract = load_contract(contract_path) if contract_path else None
+    explore = config.get("explore", {})
+    output = config.get("output", {})
+    report: dict[str, object]
+
+    if "targets" in config:
+        targets = config["targets"]
+        report = run_comparison(
+            reference=targets["reference"],
+            candidate=targets["candidate"],
+            cases=int(explore.get("cases", 100)),
+            seed=int(explore.get("seed", 0)),
+            strategy=str(explore.get("strategy", "mixed")),
+            timeout=float(explore.get("timeout", 5.0)),
+            cwd=targets.get("cwd"),
+            minimize=bool(explore.get("minimize", False)),
+            max_minimize=int(explore.get("max_findings_to_minimize", 1)),
+            max_minimization_trials=int(explore.get("max_minimization_trials", 30)),
+            repeat=int(explore.get("repeat", 1)),
+            contract=contract,
+        )
+    else:
+        http = config["http"]
+        reference_url, candidate_url = http["reference_url"], http["candidate_url"]
+        headers = parse_request_headers(http.get("headers", []))
+        response_headers = http.get("response_headers", [])
+        timeout = float(explore.get("timeout", 5.0))
+        if http.get("sequence"):
+            sequence, sequence_digest = load_sequence(local_path(http["sequence"]))
+            reset_sequence = reset_digest = None
+            if http.get("reset_sequence"):
+                reset_sequence, reset_digest = load_sequence(local_path(http["reset_sequence"]))
+            if explore.get("enabled", False):
+                if not explore.get("allow_side_effects", False):
+                    raise ValueError("[explore].allow_side_effects=true is required for configured stateful exploration")
+                if reset_sequence is None:
+                    raise ValueError("[http].reset_sequence is required for configured exploration")
+                report = run_http_sequence_exploration(
+                    reference_url=reference_url,
+                    candidate_url=candidate_url,
+                    sequence=sequence,
+                    sequence_sha256=sequence_digest,
+                    reset_sequence=reset_sequence,
+                    reset_sequence_sha256=reset_digest,
+                    seed=int(explore.get("seed", 0)),
+                    max_cases=int(explore.get("cases", 100)),
+                    timeout=timeout,
+                    repeat=int(explore.get("repeat", 1)),
+                    request_headers=headers,
+                    response_headers=response_headers,
+                    contract=contract,
+                    minimize=bool(explore.get("minimize", False)),
+                    max_findings_to_minimize=int(explore.get("max_findings_to_minimize", 1)),
+                    max_minimization_trials=int(explore.get("max_minimization_trials", 30)),
+                    mode=str(explore.get("mode", "static")),
+                    max_adaptive_candidates=int(explore.get("max_adaptive_candidates", 20)),
+                    max_run_seconds=float(explore.get("max_run_seconds", 60.0)),
+                    namespace_header=http.get("namespace_header"),
+                    reference_reset_command=http.get("reference_reset_command"),
+                    candidate_reset_command=http.get("candidate_reset_command"),
+                )
+            else:
+                report = run_http_sequence_comparison(
+                    reference_url=reference_url,
+                    candidate_url=candidate_url,
+                    sequence=sequence,
+                    sequence_sha256=sequence_digest,
+                    timeout=timeout,
+                    repeat=int(explore.get("repeat", 1)),
+                    request_headers=headers,
+                    response_headers=response_headers,
+                    contract=contract,
+                    reset_sequence=reset_sequence,
+                    reset_sequence_sha256=reset_digest,
+                    namespace_header=http.get("namespace_header"),
+                    reference_reset_command=http.get("reference_reset_command"),
+                    candidate_reset_command=http.get("candidate_reset_command"),
+                )
+        elif http.get("schema"):
+            schema_doc = load_json_schema(local_path(http["schema"]))
+            inputs = generate_schema_inputs(
+                schema_doc.schema,
+                count=int(explore.get("cases", 100)),
+                seed=int(explore.get("seed", 0)),
+            )
+            report = run_http_comparison(
+                reference_url=reference_url,
+                candidate_url=candidate_url,
+                method=str(http.get("method", "POST")),
+                path=str(http.get("path", "/")),
+                inputs=inputs,
+                seed=int(explore.get("seed", 0)),
+                timeout=timeout,
+                repeat=int(explore.get("repeat", 1)),
+                request_headers=headers,
+                response_headers=response_headers,
+                contract=contract,
+                schema_sha256=schema_doc.sha256,
+                schema_title=schema_doc.title,
+                requested_cases=int(explore.get("cases", 100)),
+            )
+        else:
+            raise ValueError("[http] must set sequence or schema")
+    output_args = argparse.Namespace(
+        subcommand="run",
+        output=local_path(output.get("json")),
+        junit=local_path(output.get("junit")),
+        html=local_path(output.get("html")),
+        github_summary=bool(output.get("github_summary", False)),
+        format=str(output.get("format", "text")),
+        color=None,
+    )
+    return _write_outputs(output_args, report)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    legacy_commands = {
+        "compare", "compare-http", "compare-http-sequence", "explore-http-sequence",
+        "replay-http-sequence", "replay", "export-pack", "replay-pack",
+        "export-http-sequence-pack", "replay-http-sequence-pack",
+    }
+    original_command = args.subcommand
+    if original_command in legacy_commands:
+        print(
+            f"twincheck: warning: '{original_command}' is a deprecated flat command; "
+            "use the noun-verb command form before v1.0",
+            file=sys.stderr,
+        )
+    if original_command == "diff":
+        args.subcommand = {"cli": "compare", "http": "compare-http", "sequence": "compare-http-sequence"}[args.diff_command]
+    elif original_command == "explore":
+        args.subcommand = "explore-http-sequence"
+    elif original_command == "pack":
+        if args.pack_command == "export":
+            args.subcommand = "export-pack" if args.kind == "cli" else "export-http-sequence-pack"
+        elif args.pack_command == "replay":
+            if args.kind == "cli":
+                if not args.reference or not args.candidate:
+                    raise SystemExit("pack replay --kind cli requires --reference and --candidate")
+                args.subcommand = "replay-pack"
+            else:
+                if not args.reference_url or not args.candidate_url:
+                    raise SystemExit("pack replay --kind http requires --reference-url and --candidate-url")
+                args.subcommand = "replay-http-sequence-pack"
+        else:
+            args.subcommand = "export"
+            args.format = args.export_format
     try:
+        if args.subcommand == "verify":
+            if not args.agent_json:
+                raise ValueError("use --agent-json to request the machine-readable verification result")
+            raw = sys.stdin.read() if args.report == "-" else Path(args.report).read_text(encoding="utf-8")
+            try:
+                report_data = json.loads(raw)
+            except (json.JSONDecodeError, RecursionError) as exc:
+                raise ValueError(f"invalid JSON report: {exc}") from exc
+            if not isinstance(report_data, dict) or not isinstance(report_data.get("findings"), list):
+                raise ValueError("input must be a TwinCheck JSON report containing a findings array")
+            verdict = build_agent_verdict(report_data)
+            print(json.dumps(verdict, ensure_ascii=False, separators=(",", ":")))
+            return 1 if verdict["verdict"] == "behavioral_difference_found" else 0
+        if args.subcommand == "mcp":
+            run_mcp_server()
+            return 0
+        if args.subcommand == "export":
+            destination = export_finding(
+                args.report, format=args.format, output_path=args.output,
+                finding_number=args.finding,
+            )
+            print(f"Reproducer exported: {destination}")
+            return 0
+        if args.subcommand == "init":
+            result = init_from_openapi(args.openapi, args.output_dir)
+            print(json.dumps(result, indent=2))
+            print("Review the generated sequence and config before running against local services.")
+            return 0
+        if args.subcommand == "import":
+            if args.import_command == "har":
+                result = import_har(args.har_file, args.output)
+                print(json.dumps(result, indent=2))
+                print("Review the redacted HAR sequence before replaying it against local test services.")
+                return 0
+        if args.subcommand == "run":
+            return _run_configured(args)
+        if args.subcommand == "contract":
+            if args.contract_command == "validate":
+                contract = load_contract(args.contract_file)
+                print(json.dumps({"valid": True, "schema_version": contract.schema_version,
+                                  "name": contract.name, "sha256": contract.sha256}, indent=2))
+                return 0
+            if args.runs < 2 or args.runs > 100:
+                raise ValueError("--runs must be between 2 and 100")
+            if args.timeout <= 0:
+                raise ValueError("--timeout must be greater than zero")
+            if args.input_file and args.input is not None:
+                raise ValueError("choose either --input or --input-file, not both")
+            if args.input_file:
+                input_path = Path(args.input_file)
+                if input_path.stat().st_size > 1_000_000:
+                    raise ValueError("inference input exceeds 1 MiB")
+                input_text = input_path.read_text(encoding="utf-8")
+            else:
+                input_text = args.input if args.input is not None else sys.stdin.read()
+            command = parse_command(args.reference)
+            observations = []
+            for run_index in range(args.runs):
+                result = run_program(command, input_text, timeout=args.timeout, max_output_bytes=1_000_000)
+                if result.timed_out or result.returncode != 0:
+                    raise ValueError(f"reference execution {run_index + 1} failed or timed out; no contract was written")
+                if result.stdout_truncated or result.output_limit_exceeded:
+                    raise ValueError(f"reference execution {run_index + 1} exceeded the output limit")
+                try:
+                    value = json.loads(result.stdout)
+                except (json.JSONDecodeError, RecursionError) as exc:
+                    raise ValueError(f"reference execution {run_index + 1} did not produce valid JSON") from exc
+                if not isinstance(value, dict):
+                    raise ValueError("reference command must emit one JSON object per execution")
+                observations.append(value)
+            contract, samples = infer_contract_from_samples(observations, name=args.name)
+            contract_path = Path(args.output)
+            contract_path.parent.mkdir(parents=True, exist_ok=True)
+            contract_path.write_text(json.dumps(contract.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            samples_path = Path(args.samples_output)
+            samples_path.parent.mkdir(parents=True, exist_ok=True)
+            samples_path.write_text(json.dumps(samples, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"Inferred contract: {contract_path}")
+            print(f"Sample evidence:   {samples_path}")
+            print(f"Variable fields:   {len(contract.stdout.ignore_paths) + len(contract.stdout.value_rules)}")
+            print(f"Contract SHA-256:  {contract.sha256}")
+            print("Review inferred rules and samples before using this contract for compatibility decisions.")
+            return 0
+        if args.subcommand == "demo":
+            report = run_demo(seed=args.seed)
+            if not report.get("findings"):
+                raise RuntimeError("the demo did not detect its intentionally seeded regression")
+            return _write_outputs(args, report)
         if args.subcommand == "export-pack":
             manifest = export_cases_from_report(args.report, args.output)
             print(f"Exported {manifest['case_count']} unique counterexample(s) to {Path(args.output)}")
@@ -339,6 +793,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_output_bytes=args.max_output_bytes, request_headers=parse_request_headers(args.header),
                 response_headers=args.response_header, contract=contract, reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
             report["stateful_regression_pack"] = {
                 "path": str(Path(args.pack)), "schema_version": manifest["schema_version"],
@@ -423,6 +880,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=contract,
                 reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_sequence_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
             report["replay"] = {
                 "source_report_path": str(report_path),
@@ -459,6 +919,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 mode=args.mode,
                 max_adaptive_candidates=args.max_adaptive_candidates,
                 max_run_seconds=args.max_run_seconds,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
         elif args.subcommand == "compare-http-sequence":
             sequence, sequence_digest = load_sequence(args.sequence)
@@ -480,6 +943,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=load_contract(args.contract) if args.contract else None,
                 reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_sequence_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
         elif args.subcommand == "compare-http":
             schema_doc = load_json_schema(args.schema)
@@ -545,7 +1011,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=load_contract(args.contract) if args.contract else None,
             )
         return _write_outputs(args, report)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f"twincheck: error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

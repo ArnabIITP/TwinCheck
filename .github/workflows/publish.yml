@@ -1,32 +1,39 @@
-name: Publish to PyPI
+name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
 
 jobs:
-  build-and-publish:
-    name: Build, verify and publish
-    runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/twincheck
-    permissions:
-      contents: read
-      id-token: write
+  verify:
+    name: Test and verify distribution
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.11"
     steps:
-      - name: Check out the released tag
+      - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.11"
-      - name: Verify release tag matches package version
+          python-version: ${{ matrix.python-version }}
+      - name: Verify tag matches package version
         run: |
           python - <<'PY'
           import os
@@ -38,15 +45,100 @@ jobs:
           tag = os.environ["GITHUB_REF_NAME"]
           expected = f"v{version}"
           if tag != expected:
-              raise SystemExit(f"release tag {tag!r} does not match package version {version!r}; expected {expected!r}")
+              raise SystemExit(f"tag {tag!r} does not match package version {version!r}; expected {expected!r}")
           PY
-      - name: Install build tools
+      - name: Install project and schema-validation test extra
         run: |
           python -m pip install --upgrade pip
-          python -m pip install build twine
-      - name: Build wheel and source archive
-        run: python -m build --outdir dist
-      - name: Verify distribution contents and isolated installation
-        run: python scripts/verify_distribution.py --dist-dir dist
+          python -m pip install -e ".[test]"
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+      - name: Check CLI help
+        run: python -m twincheck --help
+      - name: Verify stateful regression corpus
+        run: python benchmarks/verify_stateful_corpus.py --output-dir "${{ runner.temp }}/twincheck-stateful-corpus-v2"
+      - name: Compare static and adaptive exploration
+        run: >-
+          python benchmarks/compare_exploration_modes.py
+          --case stateful-read-ordering
+          --seed 19
+          --max-cases 12
+          --max-run-seconds 60
+          --minimization-trials 12
+          --output "${{ runner.temp }}/twincheck-stateful-corpus-v2/exploration-mode-comparison.json"
+      - name: Run exploration protocol
+        run: >-
+          python benchmarks/run_exploration_protocol.py
+          --rounds 2
+          --max-run-seconds 20
+          --output "${{ runner.temp }}/twincheck-stateful-corpus-v2/exploration-protocol-v1.json"
+      - name: Score exploration evidence
+        run: >-
+          python benchmarks/score_exploration_protocol.py
+          --report "${{ runner.temp }}/twincheck-stateful-corpus-v2/exploration-protocol-v1.json"
+          --output "${{ runner.temp }}/twincheck-stateful-corpus-v2/exploration-scorecard-v1.json"
+      - name: Verify booking API corpus
+        run: >-
+          python benchmarks/run_multi_domain_protocol.py
+          --output "${{ runner.temp }}/twincheck-stateful-corpus-v2/booking-api-corpus-v1.json"
+      - name: Build and verify distributions
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist
+          python scripts/verify_distribution.py --dist-dir dist
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/twincheck
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+      - name: Build and verify distributions
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist
+          python scripts/verify_distribution.py --dist-dir dist
       - name: Publish with PyPI Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+      - name: Build verified release assets
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build --outdir dist
+          python scripts/verify_distribution.py --dist-dir dist
+      - name: Publish GitHub Release with artifacts
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          draft: false
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true

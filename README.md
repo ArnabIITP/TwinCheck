@@ -2,9 +2,9 @@
 
 # TwinCheck
 
-**Evidence-first differential testing for software compatibility.**
+**Zero-dependency black-box differential testing for CLIs and stateful HTTP APIs.**
 
-Give TwinCheck a reference implementation and a candidate replacement. It runs both against the same reproducible inputs, compares their observable behavior, and turns differences into evidence you can replay and use in regression testing.
+Catch silent behavior regressions in refactors, migrations, and rewrites. TwinCheck runs a reference implementation and a candidate replacement against the same reproducible inputs, compares observable behavior, and turns differences into replayable evidence.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ArnabIITP/TwinCheck/ci.yml?branch=main&label=CI)](https://github.com/ArnabIITP/TwinCheck/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
@@ -13,7 +13,7 @@ Give TwinCheck a reference implementation and a candidate replacement. It runs b
 
 </div>
 
-> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.12.0a1 is published on [PyPI](https://pypi.org/project/twincheck/0.12.0a1/). Install this pre-release explicitly with `python -m pip install --pre twincheck==0.12.0a1`. The source-installation instructions below are for contributors working from the repository.
+> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.13.0 is a prepared pre-1.0 release candidate on this branch; it has not been published. PyPI publication is tag-triggered: the package is published only after the reviewed changes are merged to `main` and tag `v0.13.0` is pushed. Before that tag exists, use the source-installation instructions below or the previously published alpha `python -m pip install --pre twincheck==0.12.0a1`.
 
 ## Why TwinCheck?
 
@@ -33,11 +33,13 @@ Typical use cases include:
 
 **Requirements:** Python 3.11 or newer.
 
-Install the published alpha from PyPI:
+Install version `0.13.0` from PyPI after its `v0.13.0` release tag has been published:
 
 ```bash
-python -m pip install --pre twincheck==0.12.0a1
+python -m pip install twincheck==0.13.0
 ```
+
+Before the release tag is published, use the source installation instructions below.
 
 Check the installed command:
 
@@ -57,7 +59,7 @@ Create a directory for the report files, then run the included command-line exam
 
 ```bash
 mkdir -p reports
-twincheck compare \
+twincheck diff cli \
   --reference "python examples/reference.py" \
   --candidate "python examples/candidate.py" \
   --strategy text \
@@ -73,7 +75,9 @@ The example candidate deliberately differs from the reference. TwinCheck should 
 
 For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 
-## What TwinCheck can do today
+![TwinCheck workflow](docs/assets/architecture.svg)
+
+![25-second TwinCheck demo](https://arnabiitp.github.io/TwinCheck/assets/twincheck-demo.gif)
 
 | Area | Current capability |
 | --- | --- |
@@ -81,13 +85,15 @@ For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 | Input generation | Seeded text, integer-boundary, JSON-shaped and documented JSON Schema-subset generation |
 | Known corpora | Replay UTF-8 corpus files in stable path order before generated cases |
 | Behavioral observations | Compare stdout, stderr, exit status, timeout behavior, output truncation and repeated-run instability |
-| Compatibility contracts | Choose exact or structural JSON comparison, ignore selected JSON Pointer paths, and configure exit-code/timeout comparison |
+| Compatibility contracts | V1 backward compatibility plus v2 wildcard pointers, unordered arrays, numeric tolerances, typed value rules and latency budgets |
 | Local HTTP comparison | Send matching JSON requests to two loopback services and compare status, selected headers and response bodies |
 | Stateful HTTP workflows | Run ordered multi-request workflows with independent cookies, response-value capture, reset checks and bounded exploration |
 | Failure minimization | Reduce stable mismatches using bounded delta debugging |
 | Replay and regression evidence | Save JSON reports, export portable counterexample packs, and replay findings against explicitly supplied targets |
 | CI reporting | Produce human-readable summaries, JSON evidence and JUnit XML |
-| Python API | Versioned API v1 for command-line comparison, contracts and report helpers |
+| Python API | API v1.1 adds HTTP/sequence comparison, exploration, contract inference, pack replay and HTML reports |
+| Coding-agent integration | JSON agent verdicts with JSON Pointer evidence and optional MCP tools |
+| Configuration/import | TOML auto-discovery, OpenAPI 3.x initialization, and redacted HAR sequence imports |
 
 The implementation is deliberately bounded. See [current limitations](docs/roadmap.md) and the [release and compatibility policy](docs/release-process.md) before relying on it in automation.
 
@@ -123,7 +129,7 @@ A clean run means only that no difference was observed in the cases executed und
 ### Compare command-line programs
 
 ```bash
-twincheck compare \
+twincheck diff cli \
   --reference "python reference.py" \
   --candidate "python replacement.py" \
   --strategy mixed \
@@ -137,7 +143,7 @@ twincheck compare \
   --junit reports/compatibility.xml
 ```
 
-Inputs can be supplied through stdin or a `{input}` argument placeholder. Commands are launched without invoking a shell. See the [CLI guide](docs/quickstart.md#command-line-comparison) for more options.
+Inputs can be supplied through stdin or a `{input}` argument placeholder. Commands are launched without invoking a shell. See the [CLI reference](docs/cli.md) for the preferred command structure and the [quick-start guide](docs/quickstart.md) for a walkthrough.
 
 ### Compare local HTTP implementations
 
@@ -151,7 +157,7 @@ python examples/http_service.py --port 8002 --delta 1
 In another terminal:
 
 ```bash
-twincheck compare-http \
+twincheck diff http \
   --reference-url http://127.0.0.1:8001 \
   --candidate-url http://127.0.0.1:8002 \
   --path /quotes \
@@ -169,11 +175,11 @@ HTTP targets are restricted to loopback addresses. This adapter is intended for 
 
 TwinCheck can execute a user-authored sequence such as create a cart, add an item, and read the cart back. It keeps reference and candidate cookies separate, supports scalar response capture for later requests, and can apply a user-defined reset workflow with explicit health assertions.
 
-See the [stateful workflow walkthrough](docs/quickstart.md#stateful-http-workflow) and the checked-in [sequence examples](examples/sequences/).
+See the [stateful workflow walkthrough](docs/quickstart.md#5-compare-a-stateful-http-workflow) and the checked-in [sequence examples](examples/sequences/).
 
 ## Python API
 
-The supported Python API v1 covers command-line comparisons, compatibility contracts and report helpers:
+The supported Python API is version `1` with additive revision `1.1`. It covers command-line and local HTTP comparisons, stateful workflow comparison and exploration, contract inference, regression-pack replay, and report/agent helpers.
 
 ```python
 import shlex
@@ -191,7 +197,7 @@ report = compare_commands(
 write_json_report("reports/compatibility.json", report)
 ```
 
-Only documented exports are covered by API v1. Stateful HTTP comparison and exploration are currently CLI features. Read the [Python API reference](docs/python-api.md) and [compatibility policy](docs/release-process.md).
+The API revision is reported by `API_REVISION`; additions in 1.1 preserve the API v1 names and defaults. Only the explicitly documented exports are covered by the compatibility promise. Read the [Python API reference](docs/python-api.md) and [compatibility policy](docs/release-process.md).
 
 ## Benchmarks and evidence
 
@@ -208,7 +214,7 @@ Reports, replay artifacts and workflow definitions can contain failing inputs an
 ## Documentation
 
 - [Quick start and CLI walkthrough](docs/quickstart.md)
-- [Python API v1](docs/python-api.md)
+- [Python API v1.1](docs/python-api.md)
 - [JSON Schema generation support](docs/schema-generation.md)
 - [Stateful HTTP sequence format](docs/stateful-http-sequence-v1.schema.json)
 - [Benchmark protocol and limitations](benchmarks/README.md)

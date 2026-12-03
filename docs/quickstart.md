@@ -1,16 +1,18 @@
 # TwinCheck quick start
 
-This guide gets TwinCheck running from a source checkout and walks through command-line and local HTTP comparisons.
+This guide gets TwinCheck running from a source checkout and walks through command-line and local HTTP comparisons. Preferred commands use the noun-verb structure shown here; older flat command names remain as deprecated aliases.
 
-> TwinCheck is alpha software. Version `0.12.0a1` is published on [PyPI](https://pypi.org/project/twincheck/0.12.0a1/). Python 3.11 or newer is required.
+> TwinCheck is pre-1.0 software. Version `0.13.0` is prepared as a release candidate on `work`; it is not published yet. PyPI publication can occur only after review, merge to `main`, and the `v0.13.0` tag. Python 3.11 or newer is required.
 
-## 1. Install the published alpha
+## 1. Install the published package
 
-Install the pinned pre-release:
+After the `v0.13.0` release has been published to PyPI, install it with:
 
 ```bash
-python -m pip install --pre twincheck==0.12.0a1
+python -m pip install twincheck==0.13.0
 ```
+
+Before that tag is published, use the source-installation steps below to test the prepared release candidate.
 
 Check that the command is available:
 
@@ -43,14 +45,14 @@ If your environment does not expose installed scripts on PATH, use:
 python -m twincheck --help
 ```
 
-The core package has no runtime third-party dependencies. The optional `test` extra installs the JSON Schema validation dependency used by tests and benchmark tooling.
+The core package has no runtime third-party dependencies. Optional extras are available for JSON Schema testing, YAML OpenAPI input, MCP server support, documentation builds, and development lint/type checking.
 
 ## 3. Compare two command-line implementations
 
 The repository includes a reference program and a deliberately different candidate.
 
 ```bash
-twincheck compare \
+twincheck diff cli \
   --reference "python examples/reference.py" \
   --candidate "python examples/candidate.py" \
   --strategy text \
@@ -93,7 +95,7 @@ New-Item -ItemType Directory -Force reports
 See all flags with:
 
 ```bash
-twincheck compare --help
+twincheck diff cli --help
 ```
 
 ## 4. Compare two local HTTP implementations
@@ -109,7 +111,7 @@ Run the comparison from a third terminal:
 
 ```bash
 mkdir -p reports
-twincheck compare-http \
+twincheck diff http \
   --reference-url http://127.0.0.1:8001 \
   --candidate-url http://127.0.0.1:8002 \
   --path /quotes \
@@ -140,7 +142,7 @@ python examples/stateful_cart_service.py --port 8002 --cart-id candidate-cart --
 Run the workflow:
 
 ```bash
-twincheck compare-http-sequence \
+twincheck diff sequence \
   --reference-url http://127.0.0.1:8001 \
   --candidate-url http://127.0.0.1:8002 \
   --sequence examples/sequences/cart-create-add-read-v1.json \
@@ -185,4 +187,4 @@ The distribution verifier checks package metadata and archive contents, installs
 - Reports and replay packs may contain inputs and response observations. Review and sanitize them before sharing.
 - TwinCheck launches configured commands with the current user's permissions. It is not a sandbox; run only trusted targets.
 
-For supported programmatic imports, see the [Python API v1 reference](python-api.md). For CLI and schema compatibility expectations, see the [release policy](release-process.md).
+For supported programmatic imports, see the [Python API v1.1 reference](python-api.md). For CLI and schema compatibility expectations, see the [release policy](release-process.md).

@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "twincheck"
-version = "0.12.0a1"
-description = "Reproducible evidence-first differential testing with portable stateful regression workflows."
+version = "0.13.0"
+description = "Zero-dependency black-box differential testing for CLIs and stateful HTTP APIs."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "TwinCheck contributors" }]
-keywords = ["differential-testing", "black-box-testing", "compatibility-testing", "api-compatibility", "fuzzing", "regression-testing", "counterexample-minimization", "stateful-testing"]
+keywords = ["differential-testing", "black-box-testing", "compatibility-testing", "api-compatibility", "api-testing", "cli", "http", "fuzzing", "regression-testing", "counterexample-minimization", "stateful-testing", "zero-dependency"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
@@ -27,6 +27,10 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["jsonschema>=4.21,<5"]
+openapi = ["PyYAML>=6.0,<7"]
+mcp = ["fastmcp>=4.2,<5"]
+docs = ["mkdocs-material>=9.8,<10"]
+dev = ["ruff>=0.9,<1", "mypy>=1.15,<2"]
 
 [project.scripts]
 twincheck = "twincheck.cli:main"
@@ -46,3 +50,21 @@ where = ["src"]
 addopts = "-ra"
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# Keep the repository-wide gate focused on undefined names and static safety;\n# legacy modules retain their historical formatting conventions.
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/twincheck/__init__.py" = ["F401"]
+"src/twincheck/stateful_http.py" = ["F401"]
+"src/twincheck/stateful_explore.py" = ["F401"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+show_error_codes = true

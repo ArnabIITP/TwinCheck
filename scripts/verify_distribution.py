@@ -68,9 +68,20 @@ def main() -> int:
         "CODE_OF_CONDUCT.md",
         "SECURITY.md",
         "LICENSE",
+        "mkdocs.yml",
+        "docs/index.md",
         "docs/release-process.md",
         "docs/quickstart.md",
         "docs/python-api.md",
+        "docs/cli.md",
+        "docs/configuration.md",
+        "docs/contracts.md",
+        "docs/demo.md",
+        "docs/mcp.md",
+        "docs/assets/architecture.svg",
+        "docs/demo.tape",
+        "docs/compatibility-contract-v1.schema.json",
+        "docs/compatibility-contract-v2.schema.json",
         "docs/report-schema-v1.schema.json",
         "docs/stateful-http-sequence-v1.schema.json",
         "docs/stateful-regression-pack-v1.schema.json",
@@ -96,6 +107,14 @@ def main() -> int:
         "examples/README.md",
         "tests/test_stateful_http.py",
         "tests/test_public_api.py",
+        "tests/test_agent_verification.py",
+        "tests/test_cli_aliases.py",
+        "tests/test_config.py",
+        "tests/test_contract_infer_cli.py",
+        "tests/test_contract_inference.py",
+        "tests/test_demo.py",
+        "tests/test_imports.py",
+        "tests/test_reproducer_exports.py",
         "scripts/verify_distribution.py",
     }
     if sdists[0].name.endswith((".tar.gz", ".tgz")):
@@ -156,7 +175,7 @@ def main() -> int:
                 f"wheel smoke test imported from the source checkout rather than the virtual environment: {imported_path}"
             )
 
-        help_text = _run([str(cli), "explore-http-sequence", "--help"], cwd=working_dir)
+        help_text = _run([str(cli), "explore", "--help"], cwd=working_dir)
         for required_option in ("--mode", "--max-adaptive-candidates", "--max-run-seconds"):
             if required_option not in help_text:
                 raise RuntimeError(
@@ -166,9 +185,12 @@ def main() -> int:
         api_probe = """
 import shlex
 import sys
-from twincheck import API_VERSION, compare_commands, contract_from_dict
+from twincheck import API_VERSION, API_REVISION, compare_commands, contract_from_dict, infer_contract, compare_http, compare_sequence, explore_sequence, replay_pack, write_html_report
 
 assert API_VERSION == 1
+assert API_REVISION == "1.1"
+for symbol in (infer_contract, compare_http, compare_sequence, explore_sequence, replay_pack, write_html_report):
+    assert callable(symbol)
 
 def command(code):
     return shlex.join([sys.executable, "-c", code])
@@ -188,6 +210,33 @@ print("public API v1 smoke test passed")
         api_output = _run([str(python), "-c", api_probe], cwd=working_dir)
         if api_output != "public API v1 smoke test passed":
             raise RuntimeError(f"unexpected public API smoke-test output: {api_output!r}")
+
+        # Exercise the bundled stateful demo from outside the source checkout.
+        demo_json = working_dir / "demo.json"
+        demo_html = working_dir / "demo.html"
+        _run([
+            str(cli), "demo", "--output", str(demo_json),
+            "--html", str(demo_html), "--no-color",
+        ], cwd=working_dir)
+        if not demo_json.is_file() or not demo_html.is_file():
+            raise RuntimeError("installed demo did not produce JSON and HTML evidence")
+        html_content = demo_html.read_text(encoding="utf-8")
+        for marker in ("masked-toggle", "raw-toggle", "Execution timeline"):
+            if marker not in html_content:
+                raise RuntimeError(f"installed HTML report is missing {marker!r}")
+        verification = subprocess.run(
+            [str(cli), "verify", str(demo_json), "--agent-json"],
+            cwd=working_dir,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        if verification.returncode != 1 or '"behavioral_difference_found"' not in verification.stdout:
+            raise RuntimeError(
+                "installed agent verifier did not return the expected mismatch verdict: "
+                + verification.stdout
+            )
 
         print(f"Verified wheel: {wheels[0].name}")
         print(f"Verified source archive: {sdists[0].name}")
