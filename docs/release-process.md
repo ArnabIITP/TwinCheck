@@ -36,14 +36,14 @@ The verifier checks that exactly one wheel and one source archive exist, runs `t
 
 ## PyPI and GitHub publishing configuration
 
-The following configuration was required for the initial publication and should be retained for future releases:
+The following configuration was used for the initial publication and must remain aligned with the workflow identity:
 
 1. Immediately before publishing, confirm that the normalized PyPI project name `twincheck` is still available. A pending publisher does not reserve the project name; the first successful upload creates the project.
-2. Before the first release using the consolidated workflow, update the PyPI Trusted Publisher configuration to owner `ArnabIITP`, repository `TwinCheck`, workflow filename `publish.yml`, and GitHub environment `pypi`. PyPI's workflow field expects the filename, not the full `.github/workflows/` path. The previous publisher used `publish.yml`; leaving that setting unchanged will cause OIDC publishing from `publish.yml` to fail.
+2. Retain the existing PyPI Trusted Publisher configuration: owner `ArnabIITP`, repository `TwinCheck`, workflow filename `publish.yml`, and GitHub environment `pypi`. PyPI's workflow field expects the filename, not the full `.github/workflows/` path. The consolidated workflow deliberately keeps the same filename, so no PyPI-side identity change is required.
 3. Confirm the GitHub environment is named `pypi`, its deployment branch/tag rule permits the release tag, and any configured reviewer can approve the deployment. No environment secrets or variables are required.
 4. Confirm the publishing job has only `contents: read` and `id-token: write` permissions. It must use OIDC, not a long-lived PyPI API token.
 5. Confirm the package name, version, owner metadata, MIT license, README rendering, source archive contents and release notes before tagging.
-6. Keep the GitHub Release in draft until the exact artifacts and release notes have been reviewed. The repository is already public; do not confuse repository visibility with permission to publish a package.
+6. Review the generated release notes and attached artifacts from the tag-triggered workflow. The GitHub Release is created only after PyPI publication succeeds; the repository is already public, but that does not itself publish a package.
 
 Trusted Publishing must be configured before the first release workflow is expected to publish successfully. Do not add a PyPI API token to repository secrets as a workaround.
 
@@ -54,7 +54,7 @@ For each subsequent alpha release:
 1. Choose the next version and update both `pyproject.toml` and `src/twincheck/__init__.py` to the same value.
 2. Update `CHANGELOG.md` with user-visible changes, migration notes and known limitations.
 3. Run the full CI matrix and all pinned synthetic regression protocols.
-4. Run the manual release-candidate workflow and inspect the wheel and source archive.
+4. Run the local build and distribution verifier, then inspect the wheel and source archive.
 5. Install the wheel in a clean environment and follow the public [quick-start guide](quickstart.md).
 6. Review the README, license, third-party notices, security boundaries, report schemas and compatibility policy.
 7. Confirm no reports, credentials, customer data or private evidence are included in the artifacts.
