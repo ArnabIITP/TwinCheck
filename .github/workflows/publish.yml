@@ -202,7 +202,7 @@ jobs:
           python -m build --outdir dist
           python scripts/verify_distribution.py --dist-dir dist
       - name: Publish GitHub Release with artifacts
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
         with:
           tag_name: ${{ needs.prepare-tag.outputs.tag || github.ref_name }}
           draft: false
