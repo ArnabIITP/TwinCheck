@@ -29,5 +29,32 @@ class DemoReportTests(unittest.TestCase):
             self.assertNotIn("<script src=", content)
 
 
+    def test_masked_html_view_applies_wildcards_and_value_rules(self):
+        from twincheck.html_report import _masked
+
+        report = {
+            "compatibility_contract": {
+                "stdout": {
+                    "mode": "json",
+                    "ignore_paths": ["/items/*/nonce"],
+                    "value_rules": {"/items/*/id": {"type": "uuid"}},
+                },
+                "stderr": {"mode": "exact"},
+            },
+            "executions": [{
+                "reference": {"stdout": '{"items":[{"id":"secret-uuid","nonce":"n1","value":1}]}', "stderr": ""},
+                "candidate": {"stdout": '{"items":[{"id":"other-uuid","nonce":"n2","value":1}]}', "stderr": ""},
+            }],
+            "findings": [],
+        }
+        masked = _masked(report)
+        masked_text = str(masked)
+        self.assertNotIn("secret-uuid", masked_text)
+        self.assertNotIn("other-uuid", masked_text)
+        self.assertNotIn("n1", masked_text)
+        self.assertIn("<uuid>", masked_text)
+        self.assertIn('"value": 1', masked_text)
+
+
 if __name__ == "__main__":
     unittest.main()

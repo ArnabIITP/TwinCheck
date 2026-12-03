@@ -44,15 +44,59 @@ def _redact(document: Any, pointer: str) -> None:
     apply(document, 0)
 
 
+def _apply_value_rule(document: Any, pointer: str, rule_type: str) -> None:
+    """Replace typed contract fields in the masked evidence view."""
+    if not isinstance(pointer, str) or not pointer.startswith("/"):
+        return
+    parts = [item.replace("~1", "/").replace("~0", "~") for item in pointer[1:].split("/")]
+    placeholder = "<" + rule_type + ">"
+    def apply(node: Any, index: int) -> None:
+        part = parts[index]
+        last = index == len(parts) - 1
+        if part == "*":
+            if isinstance(node, dict):
+                for key in list(node):
+                    if last:
+                        node[key] = placeholder
+                    else:
+                        apply(node[key], index + 1)
+            elif isinstance(node, list):
+                for item_index in range(len(node)):
+                    if last:
+                        node[item_index] = placeholder
+                    else:
+                        apply(node[item_index], index + 1)
+            return
+        if isinstance(node, dict) and part in node:
+            if last:
+                node[part] = placeholder
+            else:
+                apply(node[part], index + 1)
+        elif isinstance(node, list) and part.isascii() and part.isdigit() and int(part) < len(node):
+            item_index = int(part)
+            if last:
+                node[item_index] = placeholder
+            else:
+                apply(node[item_index], index + 1)
+    apply(document, 0)
+
+
 def _masked(report: dict[str, Any]) -> dict[str, Any]:
     result = copy.deepcopy(report)
     contract = result.get("compatibility_contract", {})
     paths: list[str] = []
+    value_rules: list[tuple[str, str]] = []
     if isinstance(contract, dict):
         for field in ("stdout", "stderr"):
             rule = contract.get(field, {})
             if isinstance(rule, dict) and rule.get("mode") == "json":
                 paths.extend(p for p in rule.get("ignore_paths", []) if isinstance(p, str))
+                raw_rules = rule.get("value_rules", {})
+                if isinstance(raw_rules, dict):
+                    for pointer, definition in raw_rules.items():
+                        rule_type = definition.get("type") if isinstance(definition, dict) else definition
+                        if isinstance(pointer, str) and isinstance(rule_type, str):
+                            value_rules.append((pointer, rule_type))
     def walk(value: Any) -> None:
         if isinstance(value, dict):
             for key, item in list(value.items()):
@@ -63,6 +107,8 @@ def _masked(report: dict[str, Any]) -> dict[str, Any]:
                         continue
                     for path in paths:
                         _redact(parsed, path)
+                    for pointer, rule_type in value_rules:
+                        _apply_value_rule(parsed, pointer, rule_type)
                     value[key] = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
                 else:
                     walk(item)
