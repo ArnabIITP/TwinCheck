@@ -79,7 +79,11 @@ def _diff(left: Any, right: Any, *, pointer: str = "", rules: list[str], output:
                 return
         return
     if left != right:
-        output.append({"pointer": pointer or "/", "expected": _safe(left), "actual": _safe(right)})
+        output.append({
+            "pointer": pointer or "/",
+            "expected": "<redacted>" if sensitive_path else _safe(left),
+            "actual": "<redacted>" if sensitive_path else _safe(right),
+        })
 
 
 def _parse_json(value: Any) -> Any | None:
