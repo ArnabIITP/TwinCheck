@@ -24,6 +24,8 @@ from .html_report import write_github_summary, write_html_report
 from .demo import run_demo
 from .inference import infer_contract_from_samples
 from .runner import parse_command, run_program
+from .config import load_config
+from .imports import init_from_openapi, import_har
 
 
 def _add_process_options(parser: argparse.ArgumentParser) -> None:
@@ -215,6 +217,19 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
 
+    run_config = subparsers.add_parser("run", help="run a comparison configured in twincheck.toml")
+    run_config.add_argument("--config", help="TOML config path (auto-discovers ./twincheck.toml when omitted)")
+
+    init_parser = subparsers.add_parser("init", help="generate TwinCheck files from an OpenAPI 3.x description")
+    init_parser.add_argument("--openapi", required=True, help="local OpenAPI 3.x JSON or YAML file")
+    init_parser.add_argument("--output-dir", default=".", help="directory for generated endpoint, sequence, schema and config files")
+
+    import_parser = subparsers.add_parser("import", help="import supported traffic descriptions")
+    import_commands = import_parser.add_subparsers(dest="import_command", required=True)
+    import_har_parser = import_commands.add_parser("har", help="convert a local HAR archive to a redacted stateful sequence")
+    import_har_parser.add_argument("har_file", help="HAR file to import")
+    import_har_parser.add_argument("--output", default="har-sequence.json", help="generated stateful sequence path")
+
     contract_parser = subparsers.add_parser("contract", help="infer or validate compatibility contracts")
     contract_commands = contract_parser.add_subparsers(dest="contract_command", required=True)
     infer = contract_commands.add_parser("infer", help="infer variable JSON pointers from repeated reference runs")
@@ -355,10 +370,145 @@ def _run_replay_pack(args: argparse.Namespace) -> dict[str, object]:
     return report
 
 
+def _run_configured(args: argparse.Namespace) -> int:
+    config, config_path = load_config(args.config)
+    if not config:
+        raise ValueError("no twincheck.toml was found; pass --config or create one in the working directory")
+    base = config_path.parent if config_path is not None else Path.cwd()
+
+    def local_path(value: str | None) -> str | None:
+        if value is None:
+            return None
+        candidate = Path(value)
+        return str(candidate if candidate.is_absolute() else base / candidate)
+
+    contract_path = local_path(config.get("contract", {}).get("file"))
+    contract = load_contract(contract_path) if contract_path else None
+    explore = config.get("explore", {})
+    output = config.get("output", {})
+    report: dict[str, object]
+
+    if "targets" in config:
+        targets = config["targets"]
+        report = run_comparison(
+            reference=targets["reference"],
+            candidate=targets["candidate"],
+            cases=int(explore.get("cases", 100)),
+            seed=int(explore.get("seed", 0)),
+            strategy=str(explore.get("strategy", "mixed")),
+            timeout=float(explore.get("timeout", 5.0)),
+            cwd=targets.get("cwd"),
+            minimize=bool(explore.get("minimize", False)),
+            max_minimize=int(explore.get("max_findings_to_minimize", 1)),
+            max_minimization_trials=int(explore.get("max_minimization_trials", 30)),
+            repeat=int(explore.get("repeat", 1)),
+            contract=contract,
+        )
+    else:
+        http = config["http"]
+        reference_url, candidate_url = http["reference_url"], http["candidate_url"]
+        headers = parse_request_headers(http.get("headers", []))
+        response_headers = http.get("response_headers", [])
+        timeout = float(explore.get("timeout", 5.0))
+        if http.get("sequence"):
+            sequence, sequence_digest = load_sequence(local_path(http["sequence"]))
+            reset_sequence = reset_digest = None
+            if http.get("reset_sequence"):
+                reset_sequence, reset_digest = load_sequence(local_path(http["reset_sequence"]))
+            if explore.get("enabled", False):
+                if not explore.get("allow_side_effects", False):
+                    raise ValueError("[explore].allow_side_effects=true is required for configured stateful exploration")
+                if reset_sequence is None:
+                    raise ValueError("[http].reset_sequence is required for configured exploration")
+                report = run_http_sequence_exploration(
+                    reference_url=reference_url,
+                    candidate_url=candidate_url,
+                    sequence=sequence,
+                    sequence_sha256=sequence_digest,
+                    reset_sequence=reset_sequence,
+                    reset_sequence_sha256=reset_digest,
+                    seed=int(explore.get("seed", 0)),
+                    max_cases=int(explore.get("cases", 100)),
+                    timeout=timeout,
+                    repeat=int(explore.get("repeat", 1)),
+                    request_headers=headers,
+                    response_headers=response_headers,
+                    contract=contract,
+                    minimize=bool(explore.get("minimize", False)),
+                    max_findings_to_minimize=int(explore.get("max_findings_to_minimize", 1)),
+                    max_minimization_trials=int(explore.get("max_minimization_trials", 30)),
+                    mode=str(explore.get("mode", "static")),
+                    max_adaptive_candidates=int(explore.get("max_adaptive_candidates", 20)),
+                    max_run_seconds=float(explore.get("max_run_seconds", 60.0)),
+                )
+            else:
+                report = run_http_sequence_comparison(
+                    reference_url=reference_url,
+                    candidate_url=candidate_url,
+                    sequence=sequence,
+                    sequence_sha256=sequence_digest,
+                    timeout=timeout,
+                    repeat=int(explore.get("repeat", 1)),
+                    request_headers=headers,
+                    response_headers=response_headers,
+                    contract=contract,
+                    reset_sequence=reset_sequence,
+                    reset_sequence_sha256=reset_digest,
+                )
+        elif http.get("schema"):
+            schema_doc = load_json_schema(local_path(http["schema"]))
+            inputs = generate_schema_inputs(
+                schema_doc.schema,
+                count=int(explore.get("cases", 100)),
+                seed=int(explore.get("seed", 0)),
+            )
+            report = run_http_comparison(
+                reference_url=reference_url,
+                candidate_url=candidate_url,
+                method=str(http.get("method", "POST")),
+                path=str(http.get("path", "/")),
+                inputs=inputs,
+                seed=int(explore.get("seed", 0)),
+                timeout=timeout,
+                repeat=int(explore.get("repeat", 1)),
+                request_headers=headers,
+                response_headers=response_headers,
+                contract=contract,
+                schema_sha256=schema_doc.sha256,
+                schema_title=schema_doc.title,
+                requested_cases=int(explore.get("cases", 100)),
+            )
+        else:
+            raise ValueError("[http] must set sequence or schema")
+    output_args = argparse.Namespace(
+        subcommand="run",
+        output=local_path(output.get("json")),
+        junit=local_path(output.get("junit")),
+        html=local_path(output.get("html")),
+        github_summary=bool(output.get("github_summary", False)),
+        format=str(output.get("format", "text")),
+        color=None,
+    )
+    return _write_outputs(output_args, report)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.subcommand == "init":
+            result = init_from_openapi(args.openapi, args.output_dir)
+            print(json.dumps(result, indent=2))
+            print("Review the generated sequence and config before running against local services.")
+            return 0
+        if args.subcommand == "import":
+            if args.import_command == "har":
+                result = import_har(args.har_file, args.output)
+                print(json.dumps(result, indent=2))
+                print("Review the redacted HAR sequence before replaying it against local test services.")
+                return 0
+        if args.subcommand == "run":
+            return _run_configured(args)
         if args.subcommand == "contract":
             if args.contract_command == "validate":
                 contract = load_contract(args.contract_file)
