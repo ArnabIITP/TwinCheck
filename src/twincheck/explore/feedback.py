@@ -18,6 +18,7 @@ _SENSITIVE_FIELD_NAME_RE = re.compile(r"(?:pass(?:word)?|secret|token|authorizat
 
 
 from .variants import SequenceVariant, _canonical, _sha256_text
+from .shrinker import _walk_value_differences
 
 def _variant_mutation_features(base: Mapping[str, Any], variant: SequenceVariant) -> tuple[set[str], set[str]]:
     """Map a candidate to the workflow steps and bounded mutation features it touches."""

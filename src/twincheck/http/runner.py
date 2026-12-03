@@ -426,7 +426,7 @@ def run_http_sequence_comparison(
     validated_headers = parse_request_headers([f"{name}: {value}" for name, value in request_headers])
     normalized_headers = tuple((name.lower(), value) for name, value in validated_headers)
     normalized_response_headers = tuple(sorted({"content-type", *(name.strip().lower() for name in response_headers)}))
-    from .http_engine import _HEADER_NAME
+    from ..http_engine import _HEADER_NAME
     if any(not _HEADER_NAME.fullmatch(name) for name in normalized_response_headers):
         raise ValueError("--response-header must name a valid HTTP header")
 
