@@ -56,11 +56,11 @@ jobs:
           PY
           if git rev-parse --quiet --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
             existing_commit="$(git rev-list -n 1 "$RELEASE_TAG")"
-            if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
-              echo "Tag $RELEASE_TAG already exists at $existing_commit, not $GITHUB_SHA." >&2
+            if ! git merge-base --is-ancestor "$existing_commit" "$GITHUB_SHA"; then
+              echo "Tag $RELEASE_TAG points to $existing_commit, which is not in the selected main history ($GITHUB_SHA)." >&2
               exit 1
             fi
-            echo "Tag $RELEASE_TAG already points at this main commit; reusing it."
+            echo "Tag $RELEASE_TAG points to an existing commit in main history; reusing the immutable tag."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
