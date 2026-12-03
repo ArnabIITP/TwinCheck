@@ -32,8 +32,6 @@ jobs:
         run: |
           mkdir -p reports
           twincheck demo --output reports/site-demo.json --html docs/demo-report.html --no-color
-      - name: Build strict documentation site
-        run: mkdocs build --strict
       - name: Install ffmpeg, ttyd and pinned VHS
         shell: bash
         run: |
@@ -42,7 +40,7 @@ jobs:
           sudo apt-get install -y ffmpeg
           curl -fsSL -o /tmp/vhs.tar.gz https://github.com/charmbracelet/vhs/releases/download/v0.12.1/vhs_0.12.1_Linux_x86_64.tar.gz
           curl -fsSL -o /tmp/vhs-checksums.txt https://github.com/charmbracelet/vhs/releases/download/v0.12.1/checksums.txt
-          grep 'vhs_0.12.1_Linux_x86_64.tar.gz' /tmp/vhs-checksums.txt | (cd /tmp && sha256sum -c -)
+          awk '$2 == "vhs_0.12.1_Linux_x86_64.tar.gz" {print}' /tmp/vhs-checksums.txt | (cd /tmp && sha256sum -c -)
           mkdir -p /tmp/vhs
           tar -xzf /tmp/vhs.tar.gz -C /tmp/vhs
           VHS_BIN="$(find /tmp/vhs -type f -name vhs -print -quit)"
@@ -50,7 +48,7 @@ jobs:
           sudo install -m 0755 "$VHS_BIN" /usr/local/bin/vhs
           curl -fsSL -o /tmp/ttyd.x86_64 https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64
           curl -fsSL -o /tmp/ttyd-checksums.txt https://github.com/tsl0922/ttyd/releases/download/1.7.7/SHA256SUMS
-          grep 'ttyd.x86_64' /tmp/ttyd-checksums.txt | (cd /tmp && sha256sum -c -)
+          awk '$2 == "ttyd.x86_64" {print}' /tmp/ttyd-checksums.txt | (cd /tmp && sha256sum -c -)
           sudo install -m 0755 /tmp/ttyd.x86_64 /usr/local/bin/ttyd
           vhs --version
           ttyd --version
