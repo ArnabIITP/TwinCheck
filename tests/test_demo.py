@@ -1,0 +1,31 @@
+from __future__ import annotations
+import tempfile
+import unittest
+from pathlib import Path
+from twincheck.demo import run_demo
+from twincheck.html_report import write_html_report
+
+
+class DemoReportTests(unittest.TestCase):
+    def test_demo_detects_second_read_regression(self):
+        report = run_demo(seed=17)
+        self.assertTrue(report["findings"])
+        self.assertEqual(report["demo"]["seed"], 17)
+        finding = report["findings"][0]
+        second = next(step for step in finding["step_results"] if step["name"] == "read-cart-again")
+        self.assertTrue(second["differences"])
+
+    def test_html_is_self_contained_and_includes_both_evidence_views(self):
+        report = run_demo()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "report.html"
+            write_html_report(path, report)
+            content = path.read_text(encoding="utf-8")
+            self.assertIn("Contract-masked evidence", content)
+            self.assertIn("Open raw observations", content)
+            self.assertIn("Execution timeline", content)
+            self.assertNotIn("<script src=", content)
+
+
+if __name__ == "__main__":
+    unittest.main()
