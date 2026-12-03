@@ -42,10 +42,13 @@ def _safe(value: Any, *, depth: int = 0) -> Any:
 
 
 def _diff(left: Any, right: Any, *, pointer: str = "", rules: list[str], output: list[dict[str, Any]]) -> None:
+    sensitive_path = any(_SECRET_KEY.search(segment.replace("~1", "/").replace("~0", "~"))
+                         for segment in pointer.split("/") if segment)
     if len(output) >= _MAX_DIFFS or _ignored(pointer, rules):
         return
     if type(left) is not type(right):
-        output.append({"pointer": pointer or "/", "expected": _safe(left), "actual": _safe(right)})
+        output.append({"pointer": pointer or "/", "expected": "<redacted>" if sensitive_path else _safe(left),
+                       "actual": "<redacted>" if sensitive_path else _safe(right)})
         return
     if isinstance(left, dict):
         for key in sorted(set(left) | set(right), key=str):
@@ -53,9 +56,12 @@ def _diff(left: Any, right: Any, *, pointer: str = "", rules: list[str], output:
             if _ignored(child, rules):
                 continue
             if key not in left:
-                output.append({"pointer": child, "expected": "<missing>", "actual": _safe(right[key])})
+                output.append({"pointer": child, "expected": "<missing>",
+                               "actual": "<redacted>" if _SECRET_KEY.search(str(key)) else _safe(right[key])})
             elif key not in right:
-                output.append({"pointer": child, "expected": _safe(left[key]), "actual": "<missing>"})
+                output.append({"pointer": child,
+                               "expected": "<redacted>" if _SECRET_KEY.search(str(key)) else _safe(left[key]),
+                               "actual": "<missing>"})
             else:
                 _diff(left[key], right[key], pointer=child, rules=rules, output=output)
             if len(output) >= _MAX_DIFFS:
@@ -63,7 +69,8 @@ def _diff(left: Any, right: Any, *, pointer: str = "", rules: list[str], output:
         return
     if isinstance(left, list):
         if len(left) != len(right):
-            output.append({"pointer": pointer or "/", "expected": _safe(left), "actual": _safe(right)})
+            output.append({"pointer": pointer or "/", "expected": "<redacted>" if sensitive_path else _safe(left),
+                       "actual": "<redacted>" if sensitive_path else _safe(right)})
             return
         for index, (expected, actual) in enumerate(zip(left, right)):
             child = (pointer + "/" + str(index)) if pointer else "/" + str(index)

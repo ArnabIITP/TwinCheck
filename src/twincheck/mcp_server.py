@@ -48,8 +48,11 @@ def create_mcp_server():
         inputs: list[Any],
         timeout: float = 5.0,
         contract: dict[str, Any] | None = None,
+        allow_side_effects: bool = False,
     ) -> dict[str, Any]:
         """Compare JSON requests against two loopback HTTP implementations."""
+        if allow_side_effects is not True:
+            raise ValueError("set allow_side_effects=true to acknowledge HTTP request side effects")
         parsed = contract_from_dict(contract) if contract is not None else None
         return compare_http_api(
             reference_url, candidate_url, method=method, path=path,
@@ -87,8 +90,12 @@ def create_mcp_server():
         candidate_url: str | None = None,
         timeout: float = 5.0,
         repeat: int = 1,
+        allow_side_effects: bool = False,
     ) -> dict[str, Any]:
         """Replay a reviewed TwinCheck regression pack."""
+        if reference_url is not None or candidate_url is not None:
+            if allow_side_effects is not True:
+                raise ValueError("set allow_side_effects=true to acknowledge stateful pack replay side effects")
         return replay_pack_api(
             pack_dir, reference=reference, candidate=candidate,
             reference_url=reference_url, candidate_url=candidate_url,
