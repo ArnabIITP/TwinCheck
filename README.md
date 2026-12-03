@@ -7,13 +7,14 @@
 Catch silent behavior regressions in refactors, migrations, and rewrites. TwinCheck runs a reference implementation and a candidate replacement against the same reproducible inputs, compares observable behavior, and turns differences into replayable evidence.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ArnabIITP/TwinCheck/ci.yml?branch=main&label=CI)](https://github.com/ArnabIITP/TwinCheck/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/twincheck)](https://pypi.org/project/twincheck/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Project status: alpha](https://img.shields.io/badge/status-alpha-orange)](CHANGELOG.md)
 
 </div>
 
-> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.13.0 is a prepared pre-1.0 release candidate on this branch; it has not been published. PyPI publication is tag-triggered: the package is published only after the reviewed changes are merged to `main` and tag `v0.13.0` is pushed. Before that tag exists, use the source-installation instructions below or the previously published alpha `python -m pip install --pre twincheck==0.12.0a1`.
+> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. The current published PyPI version is **`0.13.0`**. Install or upgrade with `python -m pip install --upgrade twincheck`. The earlier `0.12.0a1` alpha remains available for users who need that exact version. The project is still pre-1.0; the `v0.13.0` GitHub Release is marked as a pre-release.
 
 ## Why TwinCheck?
 
@@ -33,13 +34,19 @@ Typical use cases include:
 
 **Requirements:** Python 3.11 or newer.
 
-Install version `0.13.0` from PyPI after its `v0.13.0` release tag has been published:
+Install the current published version from PyPI:
 
 ```bash
-python -m pip install twincheck==0.13.0
+python -m pip install --upgrade twincheck
 ```
 
-Before the release tag is published, use the source installation instructions below.
+To pin the exact release instead:
+
+```bash
+python -m pip install "twincheck==0.13.0"
+```
+
+See the [PyPI project page](https://pypi.org/project/twincheck/) for the published files and release history, or the [GitHub v0.13.0 release](https://github.com/ArnabIITP/TwinCheck/releases/tag/v0.13.0) for its wheel and source archive.
 
 Check the installed command:
 
