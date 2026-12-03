@@ -110,6 +110,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_compare.add_argument("--candidate-url", required=True, help="candidate origin, e.g. http://127.0.0.1:8002")
     sequence_compare.add_argument("--sequence", required=True, help="stateful sequence definition JSON file")
     sequence_compare.add_argument("--reset-sequence", help="optional reset workflow; may embed a read-only health contract to verify state after each reset")
+    sequence_compare.add_argument("--namespace-header", help="add a deterministic per-repeat namespace header shared by both targets")
+    sequence_compare.add_argument("--reference-reset-command", help="trusted command run before each repeat for the reference target; parsed without a shell")
+    sequence_compare.add_argument("--candidate-reset-command", help="trusted command run before each repeat for the candidate target; parsed without a shell")
     sequence_compare.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not recorded in reports")
     sequence_compare.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare (content-type is always compared)")
     sequence_compare.add_argument("--timeout", type=float, default=5.0, help="timeout per HTTP request, in seconds (default: 5)")
@@ -133,6 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_explore.add_argument("--candidate-url", required=True, help="candidate origin, e.g. http://127.0.0.1:8002")
     sequence_explore.add_argument("--sequence", required=True, help="base stateful workflow definition JSON file")
     sequence_explore.add_argument("--reset-sequence", required=True, help="reset workflow run before every test; embed a health contract to verify state beyond HTTP status")
+    sequence_explore.add_argument("--namespace-header", help="add a deterministic per-repeat namespace header shared by both targets")
+    sequence_explore.add_argument("--reference-reset-command", help="trusted command run before every case for the reference target")
+    sequence_explore.add_argument("--candidate-reset-command", help="trusted command run before every case for the candidate target")
     sequence_explore.add_argument("--allow-side-effects", action="store_true", help="acknowledge that exploration sends repeated state-changing requests to local services")
     sequence_explore.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not recorded in reports")
     sequence_explore.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare")
@@ -163,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
     sequence_replay.add_argument("--report", required=True, help="TwinCheck stateful HTTP report with a saved finding")
     sequence_replay.add_argument("--finding", type=int, default=1, help="1-based finding number (default: 1)")
     sequence_replay.add_argument("--reset-sequence", help="optional reset workflow; if the report pins one, its canonical definition must match")
+    sequence_replay.add_argument("--namespace-header", help="namespace every replay repeat with a shared request header")
+    sequence_replay.add_argument("--reference-reset-command", help="trusted command run before each replay for the reference target")
+    sequence_replay.add_argument("--candidate-reset-command", help="trusted command run before each replay for the candidate target")
     sequence_replay.add_argument("--reference-url", required=True, help="reference loopback origin")
     sequence_replay.add_argument("--candidate-url", required=True, help="candidate loopback origin")
     sequence_replay.add_argument("--allow-side-effects", action="store_true", help="acknowledge that replayed requests may create, update, or delete local data")
@@ -211,6 +220,9 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--reference-url", required=True, help="reference loopback origin")
     replay_sequence_pack.add_argument("--candidate-url", required=True, help="candidate loopback origin")
     replay_sequence_pack.add_argument("--allow-side-effects", action="store_true", help="acknowledge that the saved sequence may change local service state")
+    replay_sequence_pack.add_argument("--namespace-header", help="namespace every replay repeat with a shared request header")
+    replay_sequence_pack.add_argument("--reference-reset-command", help="trusted command run before each replay for the reference target")
+    replay_sequence_pack.add_argument("--candidate-reset-command", help="trusted command run before each replay for the candidate target")
     replay_sequence_pack.add_argument("--header", action="append", default=[], metavar="NAME: VALUE", help="request header for every step; values are not stored")
     replay_sequence_pack.add_argument("--response-header", action="append", default=[], metavar="NAME", help="additional response header to compare")
     replay_sequence_pack.add_argument("--timeout", type=float, default=5.0, help="timeout per HTTP request")
@@ -297,6 +309,9 @@ def build_parser() -> argparse.ArgumentParser:
     diff_sequence.add_argument("--candidate-url", required=True)
     diff_sequence.add_argument("--sequence", required=True)
     diff_sequence.add_argument("--reset-sequence")
+    diff_sequence.add_argument("--namespace-header")
+    diff_sequence.add_argument("--reference-reset-command")
+    diff_sequence.add_argument("--candidate-reset-command")
     diff_sequence.add_argument("--header", action="append", default=[])
     diff_sequence.add_argument("--response-header", action="append", default=[])
     diff_sequence.add_argument("--timeout", type=float, default=5.0)
@@ -312,6 +327,9 @@ def build_parser() -> argparse.ArgumentParser:
     explore_alias.add_argument("--candidate-url", required=True)
     explore_alias.add_argument("--sequence", required=True)
     explore_alias.add_argument("--reset-sequence", required=True)
+    explore_alias.add_argument("--namespace-header")
+    explore_alias.add_argument("--reference-reset-command")
+    explore_alias.add_argument("--candidate-reset-command")
     explore_alias.add_argument("--allow-side-effects", action="store_true")
     explore_alias.add_argument("--header", action="append", default=[])
     explore_alias.add_argument("--response-header", action="append", default=[])
@@ -352,6 +370,9 @@ def build_parser() -> argparse.ArgumentParser:
     pack_replay.add_argument("--allow-side-effects", action="store_true")
     pack_replay.add_argument("--header", action="append", default=[])
     pack_replay.add_argument("--response-header", action="append", default=[])
+    pack_replay.add_argument("--namespace-header")
+    pack_replay.add_argument("--reference-reset-command")
+    pack_replay.add_argument("--candidate-reset-command")
     pack_replay.set_defaults(max_output_bytes=100_000)
 
     for export_name, export_format in (("to-pytest", "pytest"), ("to-curl", "curl")):
@@ -570,6 +591,9 @@ def _run_configured(args: argparse.Namespace) -> int:
                     mode=str(explore.get("mode", "static")),
                     max_adaptive_candidates=int(explore.get("max_adaptive_candidates", 20)),
                     max_run_seconds=float(explore.get("max_run_seconds", 60.0)),
+                    namespace_header=http.get("namespace_header"),
+                    reference_reset_command=http.get("reference_reset_command"),
+                    candidate_reset_command=http.get("candidate_reset_command"),
                 )
             else:
                 report = run_http_sequence_comparison(
@@ -584,6 +608,9 @@ def _run_configured(args: argparse.Namespace) -> int:
                     contract=contract,
                     reset_sequence=reset_sequence,
                     reset_sequence_sha256=reset_digest,
+                    namespace_header=http.get("namespace_header"),
+                    reference_reset_command=http.get("reference_reset_command"),
+                    candidate_reset_command=http.get("candidate_reset_command"),
                 )
         elif http.get("schema"):
             schema_doc = load_json_schema(local_path(http["schema"]))
@@ -766,6 +793,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_output_bytes=args.max_output_bytes, request_headers=parse_request_headers(args.header),
                 response_headers=args.response_header, contract=contract, reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
             report["stateful_regression_pack"] = {
                 "path": str(Path(args.pack)), "schema_version": manifest["schema_version"],
@@ -850,6 +880,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=contract,
                 reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_sequence_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
             report["replay"] = {
                 "source_report_path": str(report_path),
@@ -886,6 +919,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 mode=args.mode,
                 max_adaptive_candidates=args.max_adaptive_candidates,
                 max_run_seconds=args.max_run_seconds,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
         elif args.subcommand == "compare-http-sequence":
             sequence, sequence_digest = load_sequence(args.sequence)
@@ -907,6 +943,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=load_contract(args.contract) if args.contract else None,
                 reset_sequence=reset_sequence,
                 reset_sequence_sha256=reset_sequence_digest,
+                namespace_header=args.namespace_header,
+                reference_reset_command=args.reference_reset_command,
+                candidate_reset_command=args.candidate_reset_command,
             )
         elif args.subcommand == "compare-http":
             schema_doc = load_json_schema(args.schema)
