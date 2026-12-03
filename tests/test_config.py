@@ -1,9 +1,15 @@
 from __future__ import annotations
+import io
+import json
+import shlex
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from twincheck.config import load_config
+from twincheck.cli import main
 
 
 class ConfigTests(unittest.TestCase):
@@ -30,6 +36,32 @@ github_summary = false
             config, found = load_config(path)
             self.assertEqual(found, path)
             self.assertEqual(config["http"]["sequence"], "sequence.json")
+
+    def test_run_command_executes_discovered_target_config_and_writes_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            reference = shlex.join([
+                sys.executable, "-c", "import sys;sys.stdout.write(sys.stdin.read())",
+            ])
+            candidate = shlex.join([
+                sys.executable, "-c", "import sys;sys.stdout.write(sys.stdin.read())",
+            ])
+            output = root / "run.json"
+            config = root / "twincheck.toml"
+            config.write_text(
+                "[targets]\n"
+                + "reference = " + json.dumps(reference) + "\n"
+                + "candidate = " + json.dumps(candidate) + "\n"
+                + "\n[explore]\ncases = 2\nstrategy = \"text\"\nseed = 4\n"
+                + "\n[output]\njson = \"run.json\"\nformat = \"json\"\n",
+                encoding="utf-8",
+            )
+            captured = io.StringIO()
+            with redirect_stdout(captured):
+                status = main(["run", "--config", str(config)])
+            self.assertEqual(status, 0)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["cases_executed"], 2)
+            self.assertIn('"summary"', captured.getvalue())
 
     def test_rejects_unknown_fields_and_unacknowledged_side_effects(self):
         examples = [
