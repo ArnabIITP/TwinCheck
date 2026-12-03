@@ -218,6 +218,12 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
 
+    export_parser = subparsers.add_parser("export", help="export a finding as a standalone reproducer")
+    export_parser.add_argument("--format", required=True, choices=("pytest", "curl", "markdown"))
+    export_parser.add_argument("report", help="JSON report produced by TwinCheck")
+    export_parser.add_argument("--output", required=True, help="output file for the reproducer")
+    export_parser.add_argument("--finding", type=int, default=1, help="1-based finding number (default: 1)")
+
     run_config = subparsers.add_parser("run", help="run a comparison configured in twincheck.toml")
     run_config.add_argument("--config", help="TOML config path (auto-discovers ./twincheck.toml when omitted)")
 
@@ -497,6 +503,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.subcommand == "export":
+            destination = export_finding(
+                args.report, format=args.format, output_path=args.output,
+                finding_number=args.finding,
+            )
+            print(f"Reproducer exported: {destination}")
+            return 0
         if args.subcommand == "init":
             result = init_from_openapi(args.openapi, args.output_dir)
             print(json.dumps(result, indent=2))
