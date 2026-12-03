@@ -8,6 +8,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+_SENSITIVE_FIELD_NAME_RE = re.compile(
+    r"(?:password|passwd|secret|token|authorization|cookie|session|credential|api[_-]?key)",
+    re.IGNORECASE,
+)
+
 
 def _redact(document: Any, pointer: str) -> None:
     if not isinstance(pointer, str) or not pointer.startswith("/"):
