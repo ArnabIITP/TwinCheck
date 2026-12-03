@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import time
+import uuid
 from http.cookiejar import CookieJar
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -469,10 +470,11 @@ def run_http_sequence_comparison(
     started = time.perf_counter()
     runs: list[dict[str, Any]] = []
     reset_health_runs: list[dict[str, Any]] = []
+    namespace_run_id = uuid.uuid4().hex if namespace_header is not None else None
     for repeat_index in range(repeat):
         run_headers = normalized_headers
         if namespace_header is not None:
-            namespace_value = f"twincheck-{sequence_sha256[:16]}-{repeat_index + 1}"
+            namespace_value = f"twincheck-{namespace_run_id}-{repeat_index + 1}"
             run_headers = (*normalized_headers, (namespace_header.lower(), namespace_value))
         _run_reset_command(
             reference_reset_command, target_label="reference", timeout=timeout,

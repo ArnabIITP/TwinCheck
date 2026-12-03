@@ -62,7 +62,7 @@ format = "text"
 
 Set both targets or both HTTP URLs. A stateful sequence exploration requires a reset sequence and explicit allow_side_effects = true; it sends repeated state-changing requests to local services. TwinCheck's HTTP adapter only permits loopback origins.
 
-The optional namespace_header adds a deterministic run identifier to each request; the same value is sent to both targets for a repeat, and a new value is generated for the next repeat. This helps applications isolate per-test records without putting the header value in evidence reports.
+The optional namespace_header adds a unique run identifier to each comparison; the same value is sent to both targets for one repeat, and a new value is generated for the next repeat. Separate comparison invocations receive different identifiers, which helps avoid collisions in parallel test runs. This helps applications isolate per-test records without putting the header value in evidence reports.
 
 The optional reference_reset_command and candidate_reset_command hooks run before each repeat for their respective targets. They are parsed into argv without a shell, run with the configured timeout, and their stdout/stderr are not copied into reports. Use trusted, local reset scripts only.
 

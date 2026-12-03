@@ -77,7 +77,7 @@ For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 
 ![TwinCheck workflow](docs/assets/architecture.svg)
 
-![25-second TwinCheck demo](docs/assets/twincheck-demo.gif)\n\n[View the live demo evidence report](https://arnabiitp.github.io/TwinCheck/demo-report.html) · [Read the documentation site](https://arnabiitp.github.io/TwinCheck/)\n\n## What TwinCheck can do today
+![25-second TwinCheck demo](docs/assets/twincheck-demo.gif)
 
 | Area | Current capability |
 | --- | --- |
