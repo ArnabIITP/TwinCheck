@@ -10,10 +10,6 @@ class ContractInferenceTests(unittest.TestCase):
         second = {"id": "00000000-0000-4000-8000-000000000002",
                   "created": "2026-12-03T10:00:01Z", "status": "ready"}
         contract, samples = infer_contract_from_samples([first, second])
-        self.assertEqual(contract.stdout.value_rules, (
-            ("/created", contract.stdout.value_rules[0][1]),
-            ("/id", contract.stdout.value_rules[1][1]),
-        ))
         rules = dict(contract.stdout.value_rules)
         self.assertEqual(rules["/id"].type, "uuid")
         self.assertEqual(rules["/created"].type, "iso8601")

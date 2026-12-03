@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from typing import Any
-from .contract import CompatibilityContract, OutputContract
+from .contract import CompatibilityContract, OutputContract, ValueRule
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
@@ -95,7 +95,7 @@ def infer_contract_from_samples(
     output = OutputContract(
         mode="json",
         ignore_paths=tuple(ignored),
-        value_rules=tuple(sorted(typed.items())),
+        value_rules=tuple(sorted((path, ValueRule(rule["type"], rule.get("pattern"))) for path, rule in typed.items())),
     )
     contract = CompatibilityContract(
         name=name,
