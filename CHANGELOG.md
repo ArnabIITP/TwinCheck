@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-No user-facing changes are currently unreleased.
+- Consolidate tag-triggered release verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow.
+- Require the full supported Python/OS test matrix and verified distributions before publishing; create the GitHub Release only after PyPI publication succeeds.
+- Require the release tag to match the package version in `pyproject.toml`.
 
 ## 0.12.0a1 - Pinned exploration protocol corpus v1 and public alpha release
 
