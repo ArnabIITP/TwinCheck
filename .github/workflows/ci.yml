@@ -48,12 +48,6 @@ jobs:
           src/twincheck/exports.py
       - name: Check CLI help
         run: python -m twincheck --help
-      - name: Build strict documentation site and real demo report
-        run: |
-          python -m pip install -e ".[docs]"
-          mkdir -p reports
-          twincheck demo --output reports/site-demo.json --html docs/demo-report.html --no-color
-          mkdocs build --strict
       - name: Verify versioned stateful regression corpus
         run: python benchmarks/verify_stateful_corpus.py --output-dir "${{ runner.temp }}/twincheck-stateful-corpus-v2"
       - name: Compare static and adaptive exploration on the pinned fixture
@@ -102,3 +96,48 @@ jobs:
           path: ${{ runner.temp }}/twincheck-stateful-corpus-v2
           if-no-files-found: ignore
           retention-days: 14
+
+  documentation:
+    name: Build strict docs and terminal demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+      - name: Install package and documentation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[docs]"
+      - name: Generate live demo evidence
+        run: |
+          mkdir -p reports
+          twincheck demo --output reports/site-demo.json --html docs/demo-report.html --no-color
+      - name: Install ffmpeg, ttyd and pinned VHS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          curl -fsSL -o /tmp/vhs.tar.gz https://github.com/charmbracelet/vhs/releases/download/v0.12.1/vhs_0.12.1_Linux_x86_64.tar.gz
+          curl -fsSL -o /tmp/vhs-checksums.txt https://github.com/charmbracelet/vhs/releases/download/v0.12.1/checksums.txt
+          grep 'vhs_0.12.1_Linux_x86_64.tar.gz' /tmp/vhs-checksums.txt | (cd /tmp && sha256sum -c -)
+          mkdir -p /tmp/vhs
+          tar -xzf /tmp/vhs.tar.gz -C /tmp/vhs
+          VHS_BIN="$(find /tmp/vhs -type f -name vhs -print -quit)"
+          test -n "$VHS_BIN"
+          sudo install -m 0755 "$VHS_BIN" /usr/local/bin/vhs
+          curl -fsSL -o /tmp/ttyd.x86_64 https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64
+          curl -fsSL -o /tmp/ttyd-checksums.txt https://github.com/tsl0922/ttyd/releases/download/1.7.7/SHA256SUMS
+          grep 'ttyd.x86_64' /tmp/ttyd-checksums.txt | (cd /tmp && sha256sum -c -)
+          sudo install -m 0755 /tmp/ttyd.x86_64 /usr/local/bin/ttyd
+          vhs --version
+          ttyd --version
+      - name: Record terminal demonstration
+        run: vhs docs/demo.tape
+      - name: Verify generated GIF and build strict documentation
+        run: |
+          test -s docs/assets/twincheck-demo.gif
+          mkdocs build --strict

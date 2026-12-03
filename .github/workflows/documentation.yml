@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
-      - name: Install TwinCheck and documentation theme
+      - name: Install TwinCheck and docs tools
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[docs]"
@@ -34,6 +34,32 @@ jobs:
           twincheck demo --output reports/site-demo.json --html docs/demo-report.html --no-color
       - name: Build strict documentation site
         run: mkdocs build --strict
+      - name: Install ffmpeg, ttyd and pinned VHS
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          curl -fsSL -o /tmp/vhs.tar.gz https://github.com/charmbracelet/vhs/releases/download/v0.12.1/vhs_0.12.1_Linux_x86_64.tar.gz
+          curl -fsSL -o /tmp/vhs-checksums.txt https://github.com/charmbracelet/vhs/releases/download/v0.12.1/checksums.txt
+          grep 'vhs_0.12.1_Linux_x86_64.tar.gz' /tmp/vhs-checksums.txt | (cd /tmp && sha256sum -c -)
+          mkdir -p /tmp/vhs
+          tar -xzf /tmp/vhs.tar.gz -C /tmp/vhs
+          VHS_BIN="$(find /tmp/vhs -type f -name vhs -print -quit)"
+          test -n "$VHS_BIN"
+          sudo install -m 0755 "$VHS_BIN" /usr/local/bin/vhs
+          curl -fsSL -o /tmp/ttyd.x86_64 https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64
+          curl -fsSL -o /tmp/ttyd-checksums.txt https://github.com/tsl0922/ttyd/releases/download/1.7.7/SHA256SUMS
+          grep 'ttyd.x86_64' /tmp/ttyd-checksums.txt | (cd /tmp && sha256sum -c -)
+          sudo install -m 0755 /tmp/ttyd.x86_64 /usr/local/bin/ttyd
+          vhs --version
+          ttyd --version
+      - name: Record terminal demonstration
+        run: vhs docs/demo.tape
+      - name: Verify GIF and build strict documentation
+        run: |
+          test -s docs/assets/twincheck-demo.gif
+          mkdocs build --strict
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - name: Upload Pages artifact

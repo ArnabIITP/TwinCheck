@@ -224,9 +224,19 @@ print("public API v1 smoke test passed")
         for marker in ("masked-toggle", "raw-toggle", "Execution timeline"):
             if marker not in html_content:
                 raise RuntimeError(f"installed HTML report is missing {marker!r}")
-        verdict = _run([str(cli), "verify", str(demo_json), "--agent-json"], cwd=working_dir)
-        if '"behavioral_difference_found"' not in verdict:
-            raise RuntimeError("installed agent verifier missed the intentional demo regression")
+        verification = subprocess.run(
+            [str(cli), "verify", str(demo_json), "--agent-json"],
+            cwd=working_dir,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        if verification.returncode != 1 or '"behavioral_difference_found"' not in verification.stdout:
+            raise RuntimeError(
+                "installed agent verifier did not return the expected mismatch verdict: "
+                + verification.stdout
+            )
 
         print(f"Verified wheel: {wheels[0].name}")
         print(f"Verified source archive: {sdists[0].name}")
