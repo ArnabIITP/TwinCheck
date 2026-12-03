@@ -29,6 +29,20 @@ class DemoReportTests(unittest.TestCase):
             self.assertNotIn("<script src=", content)
 
 
+    def test_masked_html_view_redacts_secret_keys_without_contract_rules(self):
+        from twincheck.html_report import _masked
+
+        report = {
+            "findings": [{
+                "reference": {"stdout": '{"user":"demo","password":"plain-secret","nested":{"access_token":"token-value"}}'},
+                "candidate": {"stdout": '{"user":"demo","password":"other-secret","nested":{"access_token":"other-token"}}'},
+            }],
+        }
+        rendered = str(_masked(report))
+        for value in ("plain-secret", "other-secret", "token-value", "other-token"):
+            self.assertNotIn(value, rendered)
+        self.assertIn("<redacted>", rendered)
+
     def test_masked_html_view_applies_wildcards_and_value_rules(self):
         from twincheck.html_report import _masked
 

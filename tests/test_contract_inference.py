@@ -18,11 +18,24 @@ class ContractInferenceTests(unittest.TestCase):
 
     def test_unrecognized_varying_fields_are_ignored_and_samples_retained(self):
         contract, samples = infer_contract_from_samples([
-            {"body": {"token": "alpha"}, "headers": {"x-trace": "one"}},
-            {"body": {"token": "beta"}, "headers": {"x-trace": "two"}},
+            {"body": {"request_id": "req-1", "token": "alpha"}, "headers": {"x-trace": "one"}},
+            {"body": {"request_id": "req-2", "token": "beta"}, "headers": {"x-trace": "two"}},
         ])
-        self.assertEqual(contract.stdout.ignore_paths, ("/body/token", "/headers/x-trace"))
-        self.assertEqual(samples["inferred_samples"]["/body/token"], ["alpha", "beta"])
+        self.assertEqual(contract.stdout.ignore_paths, ("/body/request_id", "/body/token", "/headers/x-trace"))
+        self.assertEqual(samples["inferred_samples"]["/body/request_id"], ["req-1", "req-2"])
+        self.assertEqual(samples["inferred_samples"]["/body/token"], ["<redacted>", "<redacted>"])
+        self.assertNotIn("observations", samples)
+        self.assertNotIn("alpha", str(samples))
+        self.assertNotIn("beta", str(samples))
+
+    def test_nested_secret_values_are_redacted_in_composite_samples(self):
+        _, samples = infer_contract_from_samples([
+            {"payload": {"display": {"secret": "alpha", "public": "one"}}},
+            {"payload": {"display": {"secret": "beta", "public": "two"}}},
+        ])
+        self.assertNotIn("alpha", str(samples))
+        self.assertNotIn("beta", str(samples))
+        self.assertEqual(samples["inferred_samples"]["/payload/display/secret"], ["<redacted>", "<redacted>"])
 
     def test_requires_multiple_json_objects(self):
         with self.assertRaises(ValueError):
