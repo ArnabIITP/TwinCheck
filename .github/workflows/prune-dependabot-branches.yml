@@ -1,0 +1,74 @@
+name: Prune stale Dependabot branches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prune:
+    name: Close stale Dependabot PRs and delete their branches
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Close the five stale update PRs and remove their exact refs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          branches=(
+            "dependabot/github_actions/softprops/action-gh-release-3.0.4"
+            "dependabot/github_actions/github/codeql-action/init-4.39.5"
+            "dependabot/github_actions/github/codeql-action/analyze-4.39.5"
+            "dependabot/github_actions/ossf/scorecard-action-2.6.0"
+            "dependabot/github_actions/github/codeql-action/upload-sarif-4.39.5"
+          )
+          prs=(28 29 30 31 32)
+
+          for i in "${!branches[@]}"; do
+            branch="${branches[$i]}"
+            pr="${prs[$i]}"
+
+            if [[ "$branch" == "main" || "$branch" == "work" ]]; then
+              echo "Refusing to delete a protected long-lived branch: $branch" >&2
+              exit 1
+            fi
+
+            state="$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json state --jq .state)"
+            if [[ "$state" == "OPEN" ]]; then
+              gh pr close "$pr" --repo "$GITHUB_REPOSITORY" \
+                --comment "Closing this stale automated dependency-update PR as part of the repository's two long-lived branch policy. The update was not merged; future GitHub Actions updates will be grouped into one Dependabot PR."
+            fi
+
+            if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null 2>&1; then
+              echo "Deleting $branch"
+              git push origin --delete "$branch"
+            else
+              echo "Branch already absent: $branch"
+            fi
+          done
+
+          echo "Remaining remote branches:"
+          git ls-remote --heads origin
+
+          remaining="$(git ls-remote --heads origin | awk '{sub("refs/heads/", "", $2); print $2}')"
+          unexpected="$(printf '%s\n' "$remaining" | grep -Ev '^(main|work)$' || true)"
+          if [[ -n "$unexpected" ]]; then
+            echo "Unexpected branches remain after cleanup:" >&2
+            echo "$unexpected" >&2
+            exit 1
+          fi
+
+          echo "Branch cleanup complete. Only main and work remain."
