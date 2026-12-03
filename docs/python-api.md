@@ -1,29 +1,36 @@
 # Public Python API v1
 
-TwinCheck exposes a small supported Python API for programmatic command-line differential testing. The API is versioned separately from the package version.
+TwinCheck exposes a supported Python API for command-line and local HTTP differential testing. It is versioned separately from the package version: `API_VERSION = 1` and the additive `API_REVISION = "1.1"`.
 
 ## Supported imports
 
 Import from either the explicit module or package root. Both expose the same objects.
 
 ```python
-from twincheck.api import API_VERSION, compare_commands, contract_from_dict
+from twincheck.api import (
+    API_VERSION, API_REVISION, compare_commands, compare_http, compare_sequence,
+    explore_sequence, infer_contract, replay_pack, write_html_report,
+)
 ```
 
 The package root is also supported:
 
 ```python
-from twincheck import API_VERSION, compare_commands, contract_from_dict
+from twincheck import (
+    API_VERSION, API_REVISION, compare_commands, compare_http, compare_sequence,
+    explore_sequence, infer_contract, replay_pack, write_html_report,
+)
 ```
 
 Only names listed in `twincheck.api.__all__` are part of this public surface:
 
-- `API_VERSION`
-- `CONTRACT_SCHEMA_VERSION`
+- `API_VERSION`, `API_REVISION`, and `CONTRACT_SCHEMA_VERSION`
 - `CompatibilityContract` and `OutputContract`
-- `compare_commands`
+- `compare_commands`, `compare_http`, and `compare_sequence`
+- `explore_sequence`, `infer_contract`, and `replay_pack`
 - `contract_from_dict` and `load_contract`
-- `report_as_json`, `write_json_report`, and `write_junit_report`
+- `report_as_json`, `write_json_report`, `write_junit_report`, and `write_html_report`
+- `write_github_summary`, `export_finding`, and `build_agent_verdict`
 
 Other package modules and their internal names may change without API compatibility guarantees.
 
@@ -97,6 +104,24 @@ Use `contract_from_dict(mapping)` for an already-decoded contract or `load_contr
 Use `report_as_json(report)` to serialize a report, `write_json_report(path, report)` to write evidence JSON, and `write_junit_report(path, report)` to write JUnit XML. These are output helpers; the report itself remains a normal Python dictionary.
 
 The additive API revision 1.1 also exposes `compare_http`, `compare_sequence`, `explore_sequence`, `infer_contract`, `replay_pack`, and `write_html_report`. These additions preserve the API v1 names and defaults. The optional MCP server is installed with `pip install "twincheck[mcp]"` and launched using `twincheck mcp`.
+
+## Local HTTP APIs and stateful workflows
+
+The API revision 1.1 adds the following public functions:
+
+- `compare_http(reference_url, candidate_url, *, method, path, inputs, ...)` compares a fixed set of JSON request bodies against two local HTTP implementations. Each input may be a JSON string or a Python mapping.
+- `compare_sequence(reference_url, candidate_url, sequence, ...)` compares a decoded stateful request-sequence mapping. It supports optional reset workflows, request/response headers, compatibility contracts, per-repeat namespace headers, and trusted reset commands.
+- `explore_sequence(reference_url, candidate_url, sequence, reset_sequence, ...)` explores bounded variants of a resettable workflow. Static exploration is the default; adaptive exploration is opt-in.
+- `infer_contract(observations, ...)` infers variable-field rules from already collected JSON observations and returns a contract plus reviewable sample evidence. To execute a reference command repeatedly and collect observations from the CLI, use `twincheck contract infer`.
+- `replay_pack(pack_dir, ...)` validates and replays a CLI or stateful HTTP regression pack against explicitly supplied targets.
+
+HTTP functions are intended for local test services and use TwinCheck's loopback URL validation. They do not start or isolate the target services. Stateful requests can modify service data; use trusted, disposable services and synthetic inputs. The reset-command hooks run trusted local commands and are not a security boundary.
+
+## Additional report and agent helpers
+
+`write_html_report` writes a self-contained offline HTML report. `write_github_summary` writes a compact summary to a GitHub Actions step-summary path. `export_finding` creates a standalone pytest, curl, or Markdown reproducer, and `build_agent_verdict` returns a compact structured verdict for an automated coding agent.
+
+The optional MCP server is installed with `pip install "twincheck[mcp]"` and launched using `twincheck mcp`.
 
 ## Compatibility policy
 

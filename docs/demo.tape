@@ -15,7 +15,7 @@ Sleep 5s
 Type "twincheck verify reports/demo.json --agent-json"
 Enter
 Sleep 3s
-Type "twincheck export --format pytest reports/demo.json --output reports/test_regression.py"
+Type "twincheck pack to-pytest reports/demo.json --output reports/test_regression.py"
 Enter
 Sleep 3s
 Type "twincheck --version"

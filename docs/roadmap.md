@@ -108,6 +108,20 @@ This roadmap describes an ambition, not a promise. Features should ship only whe
 - [x] Produce a per-mode confusion-matrix scorecard using scenario-level ground truth, with seeded defects missed by a mode counted as false negatives
 - [x] Reject failed or incomplete protocol evidence and run scorecard tests and generation in CI
 
+## v0.13 — integrated developer workflow and API revision 1.1
+
+- [x] Prepare a versioned pre-1.0 release candidate and one tag-gated verification → PyPI Trusted Publishing → GitHub Release workflow.
+- [x] Add a reproducible local HTTP demo, colorized/NO_COLOR summaries, offline HTML reports, and GitHub Actions summaries.
+- [x] Infer volatile JSON fields from repeated reference executions with bounded sample evidence and sensitive-key redaction.
+- [x] Add contract v2 wildcard pointers, unordered/key-sorted arrays, absolute/relative tolerances, typed-value rules, and latency budgets while retaining v1 support.
+- [x] Add TOML configuration, OpenAPI 3.x and HAR imports, reset-command hooks, and request namespacing.
+- [x] Add standalone pytest/curl/Markdown exports and Python API revision 1.1 for HTTP comparison, stateful sequence comparison/exploration, contract inference, pack replay, HTML reports, and agent helpers.
+- [x] Refactor HTTP and exploration modules behind legacy import façades and add preferred noun-verb CLI commands with deprecated legacy aliases.
+- [x] Add coding-agent verification, optional MCP tools, MkDocs Material documentation, architecture artwork, and a live-generated terminal demo.
+- [x] Extend automated tests, strict docs builds, source/wheel verification, and the supported CI matrix.
+
+Release state: the branch is a pre-1.0 release candidate. The release tag and PyPI publication remain pending review, merge to `main`, and a deliberate `v0.13.0` tag.
+
 ## Release readiness
 
 - [x] Document the alpha compatibility promise and distinguish the CLI, versioned file schemas and internal Python modules
@@ -130,7 +144,7 @@ This roadmap describes an ambition, not a promise. Features should ship only whe
 
 - [ ] Optional container-backed isolation and platform-specific resource limits; security-sensitive
 - [ ] File-system and richer protocol observers with explicit scopes
-- [ ] Extend the public API to stateful HTTP comparison and exploration; separately preserve report-schema compatibility
+- [x] Extend the public API to stateful HTTP comparison and exploration in additive API revision 1.1; preserve report-schema compatibility separately
 - [x] Add a second pinned synthetic HTTP domain (booking/reservations) with clean, fee-drift and capacity-state cases; validate and run it in CI
 - [ ] Independent external review and a broader benchmark corpus with more domains and independently authored expected outcomes
 

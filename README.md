@@ -2,9 +2,9 @@
 
 # TwinCheck
 
-**Evidence-first differential testing for software compatibility.**
+**Zero-dependency black-box differential testing for CLIs and stateful HTTP APIs.**
 
-Give TwinCheck a reference implementation and a candidate replacement. It runs both against the same reproducible inputs, compares their observable behavior, and turns differences into evidence you can replay and use in regression testing.
+Catch silent behavior regressions in refactors, migrations, and rewrites. TwinCheck runs a reference implementation and a candidate replacement against the same reproducible inputs, compares observable behavior, and turns differences into replayable evidence.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ArnabIITP/TwinCheck/ci.yml?branch=main&label=CI)](https://github.com/ArnabIITP/TwinCheck/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
@@ -13,7 +13,7 @@ Give TwinCheck a reference implementation and a candidate replacement. It runs b
 
 </div>
 
-> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.13.0 is the prepared stable release target for this branch. PyPI publication is tag-triggered: the package is published only after the reviewed changes are merged to `main` and tag `v0.13.0` is pushed. Before that tag exists, use the source-installation instructions below or the previously published alpha `python -m pip install --pre twincheck==0.12.0a1`.
+> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.13.0 is a prepared pre-1.0 release candidate on this branch; it has not been published. PyPI publication is tag-triggered: the package is published only after the reviewed changes are merged to `main` and tag `v0.13.0` is pushed. Before that tag exists, use the source-installation instructions below or the previously published alpha `python -m pip install --pre twincheck==0.12.0a1`.
 
 ## Why TwinCheck?
 
@@ -33,7 +33,7 @@ Typical use cases include:
 
 **Requirements:** Python 3.11 or newer.
 
-Install the stable release from PyPI after the `v0.13.0` tag has been published:
+Install version `0.13.0` from PyPI after its `v0.13.0` release tag has been published:
 
 ```bash
 python -m pip install twincheck==0.13.0
@@ -129,7 +129,7 @@ A clean run means only that no difference was observed in the cases executed und
 ### Compare command-line programs
 
 ```bash
-twincheck compare \
+twincheck diff cli \
   --reference "python reference.py" \
   --candidate "python replacement.py" \
   --strategy mixed \
@@ -143,7 +143,7 @@ twincheck compare \
   --junit reports/compatibility.xml
 ```
 
-Inputs can be supplied through stdin or a `{input}` argument placeholder. Commands are launched without invoking a shell. See the [CLI guide](docs/quickstart.md#command-line-comparison) for more options.
+Inputs can be supplied through stdin or a `{input}` argument placeholder. Commands are launched without invoking a shell. See the [CLI reference](docs/cli.md) for the preferred command structure and the [quick-start guide](docs/quickstart.md) for a walkthrough.
 
 ### Compare local HTTP implementations
 
@@ -157,7 +157,7 @@ python examples/http_service.py --port 8002 --delta 1
 In another terminal:
 
 ```bash
-twincheck compare-http \
+twincheck diff http \
   --reference-url http://127.0.0.1:8001 \
   --candidate-url http://127.0.0.1:8002 \
   --path /quotes \
@@ -175,11 +175,11 @@ HTTP targets are restricted to loopback addresses. This adapter is intended for 
 
 TwinCheck can execute a user-authored sequence such as create a cart, add an item, and read the cart back. It keeps reference and candidate cookies separate, supports scalar response capture for later requests, and can apply a user-defined reset workflow with explicit health assertions.
 
-See the [stateful workflow walkthrough](docs/quickstart.md#stateful-http-workflow) and the checked-in [sequence examples](examples/sequences/).
+See the [stateful workflow walkthrough](docs/quickstart.md#5-compare-a-stateful-http-workflow) and the checked-in [sequence examples](examples/sequences/).
 
 ## Python API
 
-The supported Python API v1 covers command-line comparisons, compatibility contracts and report helpers:
+The supported Python API is version `1` with additive revision `1.1`. It covers command-line and local HTTP comparisons, stateful workflow comparison and exploration, contract inference, regression-pack replay, and report/agent helpers.
 
 ```python
 import shlex
@@ -197,7 +197,7 @@ report = compare_commands(
 write_json_report("reports/compatibility.json", report)
 ```
 
-Only documented exports are covered by API v1. Stateful HTTP comparison and exploration are currently CLI features. Read the [Python API reference](docs/python-api.md) and [compatibility policy](docs/release-process.md).
+The API revision is reported by `API_REVISION`; additions in 1.1 preserve the API v1 names and defaults. Only the explicitly documented exports are covered by the compatibility promise. Read the [Python API reference](docs/python-api.md) and [compatibility policy](docs/release-process.md).
 
 ## Benchmarks and evidence
 
@@ -214,7 +214,7 @@ Reports, replay artifacts and workflow definitions can contain failing inputs an
 ## Documentation
 
 - [Quick start and CLI walkthrough](docs/quickstart.md)
-- [Python API v1](docs/python-api.md)
+- [Python API v1.1](docs/python-api.md)
 - [JSON Schema generation support](docs/schema-generation.md)
 - [Stateful HTTP sequence format](docs/stateful-http-sequence-v1.schema.json)
 - [Benchmark protocol and limitations](benchmarks/README.md)

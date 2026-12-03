@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "twincheck"
 version = "0.13.0"
-description = "Reproducible evidence-first differential testing with portable stateful regression workflows."
+description = "Zero-dependency black-box differential testing for CLIs and stateful HTTP APIs."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "TwinCheck contributors" }]
-keywords = ["differential-testing", "black-box-testing", "compatibility-testing", "api-compatibility", "fuzzing", "regression-testing", "counterexample-minimization", "stateful-testing"]
+keywords = ["differential-testing", "black-box-testing", "compatibility-testing", "api-compatibility", "api-testing", "cli", "http", "fuzzing", "regression-testing", "counterexample-minimization", "stateful-testing", "zero-dependency"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",

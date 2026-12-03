@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-## 0.13.0 - Stable release candidate (tag pending)
+## 0.13.0 - Pre-1.0 release candidate (tag pending)
 
-- Prepare stable package version 0.13.0 and consolidate tag-triggered verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow while preserving the existing publish.yml Trusted Publisher identity.
+- Prepare package version 0.13.0 for a pre-1.0 release and consolidate tag-triggered verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow while preserving the existing `publish.yml` Trusted Publisher identity.
 - Add a one-command stateful HTTP demo, ANSI/NO_COLOR-aware summaries, self-contained interactive HTML reports and GitHub Actions summary output.
 - Add repeat-run contract inference with reviewed sample evidence and typed UUID/ISO-8601 inference.
 - Add compatibility contract v2 with wildcard JSON Pointers, unordered and key-sorted arrays, absolute/relative numeric tolerances, typed value rules and latency budgets while keeping v1 contracts loadable.
