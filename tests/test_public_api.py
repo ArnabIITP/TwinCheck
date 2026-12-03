@@ -33,7 +33,7 @@ class PublicAPITests(unittest.TestCase):
         for name in api.__all__:
             with self.subTest(name=name):
                 self.assertIs(getattr(twincheck, name), getattr(api, name))
-        self.assertEqual(CONTRACT_SCHEMA_VERSION, 1)
+        self.assertEqual(CONTRACT_SCHEMA_VERSION, 2)
         self.assertIs(CompatibilityContract, api.CompatibilityContract)
         self.assertIs(OutputContract, api.OutputContract)
 

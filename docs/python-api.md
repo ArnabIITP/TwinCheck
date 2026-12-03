@@ -92,11 +92,11 @@ Invalid options raise `ValueError`. The returned report carries a `schema_versio
 
 ## Contracts and report output
 
-Use `contract_from_dict(mapping)` for an already-decoded contract or `load_contract(path)` to read a local JSON contract. Both validate the current contract schema. `CompatibilityContract.to_dict()` returns its normalized form and `CompatibilityContract.sha256` fingerprints that normalized representation.
+Use `contract_from_dict(mapping)` for an already-decoded contract or `load_contract(path)` to read a local JSON contract. Both accept legacy schema v1 and the current schema v2. The v2 output rules support wildcard JSON Pointers, unordered or key-sorted arrays, absolute/relative numeric tolerances, UUID/ISO-8601/integer/non-empty-string/regex value rules, and optional candidate latency budgets (`max_latency_ms` and `max_latency_ratio`). `CompatibilityContract.to_dict()` returns its normalized form and `CompatibilityContract.sha256` fingerprints that normalized representation.
 
 Use `report_as_json(report)` to serialize a report, `write_json_report(path, report)` to write evidence JSON, and `write_junit_report(path, report)` to write JUnit XML. These are output helpers; the report itself remains a normal Python dictionary.
 
-The first public API covers core command-line comparisons and report/contract helpers. Stateful HTTP comparison and exploration are available through the CLI but are not yet exposed as Python API v1 functions.
+The first public API covers core command-line comparisons and report/contract helpers. Stateful HTTP comparison and exploration are available through the CLI; the additive stateful HTTP API functions are documented as they become stable.
 
 ## Compatibility policy
 
