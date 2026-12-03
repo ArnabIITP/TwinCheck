@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
-from .contract import CompatibilityContract, OutputContract, json_output_signature
+from .contract import CompatibilityContract, OutputContract, json_output_equal, json_output_signature
 from .runner import Observation, run_program
 
 
@@ -48,20 +48,42 @@ def difference_kinds(
             and reference.returncode != candidate.returncode):
         differences.append("exit_code")
 
-    ref_stdout = _output_signature(reference.stdout, options.contract.stdout, options)
-    cand_stdout = _output_signature(candidate.stdout, options.contract.stdout, options)
-    if "invalid_json" in (ref_stdout[0], cand_stdout[0]):
-        differences.append("stdout_invalid_json")
-    elif ref_stdout != cand_stdout:
-        differences.append("stdout")
+    if options.contract.stdout.mode == "json":
+        kind, equal = json_output_equal(reference.stdout, candidate.stdout, options.contract.stdout)
+        if kind == "invalid_json":
+            differences.append("stdout_invalid_json")
+        elif not equal:
+            differences.append("stdout")
+    else:
+        ref_stdout = _output_signature(reference.stdout, options.contract.stdout, options)
+        cand_stdout = _output_signature(candidate.stdout, options.contract.stdout, options)
+        if ref_stdout != cand_stdout:
+            differences.append("stdout")
 
     if not options.ignore_stderr:
-        ref_stderr = _output_signature(reference.stderr, options.contract.stderr, options)
-        cand_stderr = _output_signature(candidate.stderr, options.contract.stderr, options)
-        if "invalid_json" in (ref_stderr[0], cand_stderr[0]):
-            differences.append("stderr_invalid_json")
-        elif ref_stderr != cand_stderr:
-            differences.append("stderr")
+        if options.contract.stderr.mode == "json":
+            kind, equal = json_output_equal(reference.stderr, candidate.stderr, options.contract.stderr)
+            if kind == "invalid_json":
+                differences.append("stderr_invalid_json")
+            elif not equal:
+                differences.append("stderr")
+        else:
+            ref_stderr = _output_signature(reference.stderr, options.contract.stderr, options)
+            cand_stderr = _output_signature(candidate.stderr, options.contract.stderr, options)
+            if ref_stderr != cand_stderr:
+                differences.append("stderr")
+
+    latency_ratio = options.contract.max_latency_ratio
+    latency_ms = options.contract.max_latency_ms
+    candidate_ms = candidate.duration_seconds * 1000.0
+    latency_breached = latency_ms is not None and candidate_ms > latency_ms
+    if latency_ratio is not None:
+        if reference.duration_seconds <= 0:
+            latency_breached = latency_breached or candidate.duration_seconds > 0
+        else:
+            latency_breached = latency_breached or candidate.duration_seconds > reference.duration_seconds * latency_ratio
+    if latency_breached:
+        differences.append("latency_budget")
 
     if any((reference.stdout_truncated, candidate.stdout_truncated,
             reference.stderr_truncated, candidate.stderr_truncated)):
