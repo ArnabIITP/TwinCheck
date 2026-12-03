@@ -26,6 +26,7 @@ from .inference import infer_contract_from_samples
 from .runner import parse_command, run_program
 from .config import load_config
 from .imports import init_from_openapi, import_har
+from .exports import export_finding
 
 
 def _add_process_options(parser: argparse.ArgumentParser) -> None:
