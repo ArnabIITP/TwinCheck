@@ -149,8 +149,12 @@ def replay_pack(
     timeout: float = 5.0, repeat: int = 1,
     request_headers: Sequence[tuple[str, str]] = (),
     response_headers: Sequence[str] = (),
+    namespace_header: str | None = None,
+    reference_reset_command: str | None = None,
+    candidate_reset_command: str | None = None,
 ) -> dict[str, Any]:
     """Replay a validated TwinCheck CLI pack or stateful HTTP sequence pack."""
+
     root = Path(pack_dir)
     manifest_path = root / "manifest.json"
     if not root.is_dir() or manifest_path.is_symlink() or not manifest_path.is_file():
@@ -171,6 +175,9 @@ def replay_pack(
             sequence_sha256=sequence_digest, timeout=timeout, repeat=repeat,
             request_headers=request_headers, response_headers=response_headers,
             contract=contract, reset_sequence=reset, reset_sequence_sha256=reset_digest,
+            namespace_header=namespace_header,
+            reference_reset_command=reference_reset_command,
+            candidate_reset_command=candidate_reset_command,
         )
     if pack_type == "counterexample-regression-pack":
         if not reference or not candidate:

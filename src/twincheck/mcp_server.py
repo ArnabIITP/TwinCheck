@@ -70,6 +70,9 @@ def create_mcp_server():
         max_cases: int = 40,
         timeout: float = 5.0,
         mode: str = "static",
+        namespace_header: str | None = None,
+        reference_reset_command: str | None = None,
+        candidate_reset_command: str | None = None,
     ) -> dict[str, Any]:
         """Explore resettable loopback workflows after explicit side-effect acknowledgement."""
         if allow_side_effects is not True:
@@ -79,6 +82,9 @@ def create_mcp_server():
         return explore_sequence_api(
             reference_url, candidate_url, sequence, reset_sequence,
             seed=seed, max_cases=max_cases, timeout=timeout, mode=mode,
+            namespace_header=namespace_header,
+            reference_reset_command=reference_reset_command,
+            candidate_reset_command=candidate_reset_command,
         )
 
     @server.tool
@@ -91,6 +97,9 @@ def create_mcp_server():
         timeout: float = 5.0,
         repeat: int = 1,
         allow_side_effects: bool = False,
+        namespace_header: str | None = None,
+        reference_reset_command: str | None = None,
+        candidate_reset_command: str | None = None,
     ) -> dict[str, Any]:
         """Replay a reviewed TwinCheck regression pack."""
         if reference_url is not None or candidate_url is not None:
@@ -100,6 +109,9 @@ def create_mcp_server():
             pack_dir, reference=reference, candidate=candidate,
             reference_url=reference_url, candidate_url=candidate_url,
             timeout=timeout, repeat=repeat,
+            namespace_header=namespace_header,
+            reference_reset_command=reference_reset_command,
+            candidate_reset_command=candidate_reset_command,
         )
 
     return server
