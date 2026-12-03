@@ -22,6 +22,8 @@ from .generators import STRATEGIES
 from .report import print_summary, report_as_json, write_junit_report, write_json_report
 from .html_report import write_github_summary, write_html_report
 from .demo import run_demo
+from .inference import infer_contract_from_samples
+from .runner import parse_command, run_program
 
 
 def _add_process_options(parser: argparse.ArgumentParser) -> None:
@@ -213,6 +215,19 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
 
+    contract_parser = subparsers.add_parser("contract", help="infer or validate compatibility contracts")
+    contract_commands = contract_parser.add_subparsers(dest="contract_command", required=True)
+    infer = contract_commands.add_parser("infer", help="infer variable JSON pointers from repeated reference runs")
+    infer.add_argument("--reference", required=True, help="reference command to execute repeatedly")
+    infer.add_argument("--input", default=None, help="fixed UTF-8 stdin input for each run")
+    infer.add_argument("--input-file", help="read fixed stdin input from a local file")
+    infer.add_argument("--runs", type=int, default=3, help="number of identical reference executions (minimum 2, default 3)")
+    infer.add_argument("--timeout", type=float, default=5.0, help="timeout per execution")
+    infer.add_argument("--name", default="inferred-compatibility", help="name for the inferred contract")
+    infer.add_argument("--output", default="compatibility-contract.json", help="contract output file")
+    infer.add_argument("--samples-output", default="compatibility-contract.samples.json", help="reviewable sample evidence output")
+    validate = contract_commands.add_parser("validate", help="validate a v1 or v2 compatibility contract")
+    validate.add_argument("contract_file", help="local JSON compatibility contract")
     demo = subparsers.add_parser("demo", help="run a self-contained stateful HTTP regression demonstration")
     demo.add_argument("--seed", type=int, default=17, help="recorded demonstration seed (default: 17)")
     demo.add_argument("--output", help="write JSON evidence to this path")
@@ -344,6 +359,53 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.subcommand == "contract":
+            if args.contract_command == "validate":
+                contract = load_contract(args.contract_file)
+                print(json.dumps({"valid": True, "schema_version": contract.schema_version,
+                                  "name": contract.name, "sha256": contract.sha256}, indent=2))
+                return 0
+            if args.runs < 2 or args.runs > 100:
+                raise ValueError("--runs must be between 2 and 100")
+            if args.timeout <= 0:
+                raise ValueError("--timeout must be greater than zero")
+            if args.input_file and args.input is not None:
+                raise ValueError("choose either --input or --input-file, not both")
+            if args.input_file:
+                input_path = Path(args.input_file)
+                if input_path.stat().st_size > 1_000_000:
+                    raise ValueError("inference input exceeds 1 MiB")
+                input_text = input_path.read_text(encoding="utf-8")
+            else:
+                input_text = args.input if args.input is not None else sys.stdin.read()
+            command = parse_command(args.reference)
+            observations = []
+            for run_index in range(args.runs):
+                result = run_program(command, input_text, timeout=args.timeout, max_output_bytes=1_000_000)
+                if result.timed_out or result.returncode != 0:
+                    raise ValueError(f"reference execution {run_index + 1} failed or timed out; no contract was written")
+                if result.stdout_truncated or result.output_limit_exceeded:
+                    raise ValueError(f"reference execution {run_index + 1} exceeded the output limit")
+                try:
+                    value = json.loads(result.stdout)
+                except (json.JSONDecodeError, RecursionError) as exc:
+                    raise ValueError(f"reference execution {run_index + 1} did not produce valid JSON") from exc
+                if not isinstance(value, dict):
+                    raise ValueError("reference command must emit one JSON object per execution")
+                observations.append(value)
+            contract, samples = infer_contract_from_samples(observations, name=args.name)
+            contract_path = Path(args.output)
+            contract_path.parent.mkdir(parents=True, exist_ok=True)
+            contract_path.write_text(json.dumps(contract.to_dict(), indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+            samples_path = Path(args.samples_output)
+            samples_path.parent.mkdir(parents=True, exist_ok=True)
+            samples_path.write_text(json.dumps(samples, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+            print(f"Inferred contract: {contract_path}")
+            print(f"Sample evidence:   {samples_path}")
+            print(f"Variable fields:   {len(contract.stdout.ignore_paths) + len(contract.stdout.value_rules)}")
+            print(f"Contract SHA-256:  {contract.sha256}")
+            print("Review inferred rules and samples before using this contract for compatibility decisions.")
+            return 0
         if args.subcommand == "demo":
             report = run_demo(seed=args.seed)
             if not report.get("findings"):
