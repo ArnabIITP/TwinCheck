@@ -111,8 +111,8 @@ class StatefulExploreModuleTests(unittest.TestCase):
             "step_interest": {},
             "tie_rank": tie_rank,
         }
-        selected_one, details_one = _select_next_variant(pending, **kwargs)
-        selected_two, details_two = _select_next_variant(pending, **kwargs)
+        selected_one, details_one = _select_next_variant(list(pending), **kwargs)
+        selected_two, details_two = _select_next_variant(list(pending), **kwargs)
         self.assertIsNotNone(selected_one)
         self.assertEqual(selected_one.sha256, selected_two.sha256)
         self.assertEqual(details_one, details_two)

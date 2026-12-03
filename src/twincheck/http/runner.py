@@ -501,7 +501,7 @@ def run_http_sequence_comparison(
                     candidate_url=candidate_base,
                     timeout=timeout,
                     max_output_bytes=max_output_bytes,
-                    request_headers=normalized_headers,
+                    request_headers=run_headers,
                     response_headers=normalized_response_headers,
                 )
                 reset_health_runs.append({"repeat_index": repeat_index + 1, **health_result})
@@ -512,7 +512,7 @@ def run_http_sequence_comparison(
                 candidate_url=candidate_base,
                 timeout=timeout,
                 max_output_bytes=max_output_bytes,
-                request_headers=normalized_headers,
+                request_headers=run_headers,
                 response_headers=normalized_response_headers,
                 options=options,
             )

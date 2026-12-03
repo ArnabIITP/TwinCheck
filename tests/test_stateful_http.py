@@ -786,11 +786,14 @@ class StatefulHttpTests(unittest.TestCase):
             contract=_contract(),
             namespace_header="X-TwinCheck-Run-Id",
         )
-        reference_ids = set(self.reference.namespace_values)
-        candidate_ids = set(self.candidate.namespace_values)
+        reference_ids = self.reference.namespace_values
+        candidate_ids = self.candidate.namespace_values
         self.assertEqual(report["summary"]["differences_found"], 0)
-        self.assertEqual(reference_ids, candidate_ids)
-        self.assertEqual(len(reference_ids), 2)
+        self.assertTrue(reference_ids)
+        self.assertTrue(candidate_ids)
+        self.assertEqual(set(reference_ids), set(candidate_ids))
+        self.assertEqual(len(set(reference_ids)), 2)
+        self.assertEqual(len(set(candidate_ids)), 2)
         self.assertTrue(all(value.startswith("twincheck-") for value in reference_ids))
 
     def test_reset_commands_run_once_per_target_before_each_repeat(self):
