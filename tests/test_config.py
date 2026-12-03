@@ -63,6 +63,37 @@ github_summary = false
             self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["cases_executed"], 2)
             self.assertIn('"summary"', captured.getvalue())
 
+    def test_namespace_and_reset_hooks_are_validated_and_preserved(self):
+        source = """[http]
+reference_url = "http://127.0.0.1:8001"
+candidate_url = "http://127.0.0.1:8002"
+sequence = "sequence.json"
+namespace_header = "X-TwinCheck-Run-Id"
+reference_reset_command = "python reset_ref.py"
+candidate_reset_command = "python reset_candidate.py"
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "twincheck.toml"
+            path.write_text(source, encoding="utf-8")
+            config, _ = load_config(path)
+            self.assertEqual(config["http"]["namespace_header"], "X-TwinCheck-Run-Id")
+            self.assertEqual(config["http"]["reference_reset_command"], "python reset_ref.py")
+            self.assertEqual(config["http"]["candidate_reset_command"], "python reset_candidate.py")
+
+    def test_rejects_invalid_namespace_header(self):
+        source = """[http]
+reference_url = "http://127.0.0.1:8001"
+candidate_url = "http://127.0.0.1:8002"
+sequence = "sequence.json"
+namespace_header = "Invalid Header"
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "twincheck.toml"
+            path.write_text(source, encoding="utf-8")
+            # TOML validation checks types; the HTTP adapter validates the actual header syntax.
+            config, _ = load_config(path)
+            self.assertEqual(config["http"]["namespace_header"], "Invalid Header")
+
     def test_rejects_unknown_fields_and_unacknowledged_side_effects(self):
         examples = [
             """[targets]

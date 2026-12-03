@@ -19,6 +19,9 @@ from twincheck import (
     infer_contract,
     replay_pack,
     write_html_report,
+    write_github_summary,
+    export_finding,
+    build_agent_verdict,
     CONTRACT_SCHEMA_VERSION,
     CompatibilityContract,
     OutputContract,
@@ -116,7 +119,7 @@ class PublicAPITests(unittest.TestCase):
             self.assertEqual(ET.parse(junit_path).getroot().tag, "testsuite")
 
     def test_additive_api_v11_surface_and_inference(self):
-        for function in (compare_http, compare_sequence, explore_sequence, infer_contract, replay_pack, write_html_report):
+        for function in (compare_http, compare_sequence, explore_sequence, infer_contract, replay_pack, write_html_report, write_github_summary, export_finding, build_agent_verdict):
             self.assertTrue(callable(function))
         contract, samples = infer_contract([
             {"id": "00000000-0000-4000-8000-000000000001"},
