@@ -44,7 +44,10 @@ jobs:
           with Path("pyproject.toml").open("rb") as source:
               version = tomllib.load(source)["project"]["version"]
           expected = f"v{version}"
-          tag = os.environ["RELEASE_TAG"].strip()
+          raw_tag = os.environ["RELEASE_TAG"]
+          tag = raw_tag.strip()
+          if tag != raw_tag:
+              raise SystemExit("Release tag must not contain leading or trailing whitespace.")
           if tag != expected:
               raise SystemExit(
                   f"Requested tag {tag!r} does not match package version {version!r}; "
