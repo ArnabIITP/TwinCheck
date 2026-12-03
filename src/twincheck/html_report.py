@@ -1,0 +1,132 @@
+"""Offline HTML and GitHub Actions report writers."""
+from __future__ import annotations
+import copy
+import html
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+
+def _redact(document: Any, pointer: str) -> None:
+    if not isinstance(pointer, str) or not pointer.startswith("/"):
+        return
+    parts = [item.replace("~1", "/").replace("~0", "~") for item in pointer[1:].split("/")]
+    node = document
+    for part in parts[:-1]:
+        if isinstance(node, dict):
+            node = node.get(part)
+        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+            node = node[int(part)]
+        else:
+            return
+        if node is None:
+            return
+    leaf = parts[-1]
+    if isinstance(node, dict):
+        node.pop(leaf, None)
+    elif isinstance(node, list) and leaf.isdigit() and int(leaf) < len(node):
+        node[int(leaf)] = "<ignored>"
+
+
+def _masked(report: dict[str, Any]) -> dict[str, Any]:
+    result = copy.deepcopy(report)
+    contract = result.get("compatibility_contract", {})
+    paths: list[str] = []
+    if isinstance(contract, dict):
+        for field in ("stdout", "stderr"):
+            rule = contract.get(field, {})
+            if isinstance(rule, dict) and rule.get("mode") == "json":
+                paths.extend(p for p in rule.get("ignore_paths", []) if isinstance(p, str))
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in list(value.items()):
+                if key in ("stdout", "stderr") and isinstance(item, str):
+                    try:
+                        parsed = json.loads(item)
+                    except (json.JSONDecodeError, RecursionError):
+                        continue
+                    for path in paths:
+                        _redact(parsed, path)
+                    value[key] = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+                else:
+                    walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+    walk(result)
+    return result
+
+
+def _timeline(report: dict[str, Any]) -> str:
+    rows: list[str] = []
+    for finding in report.get("findings", []):
+        for step in finding.get("step_results", []):
+            name = html.escape(str(step.get("name", "step")))
+            diffs = html.escape(", ".join(str(x) for x in step.get("differences", [])))
+            method = html.escape(str(step.get("method", "")))
+            path = html.escape(str(step.get("path_template", step.get("path", ""))))
+            rows.append("<tr><td>" + name + "</td><td>" + method + " " + path + "</td><td>" + diffs + "</td></tr>")
+    if not rows:
+        return "<p>No per-step timeline is present in this report.</p>"
+    return "<table><thead><tr><th>Step</th><th>Request</th><th>Differences</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+
+
+def write_html_report(path: str | Path, report: dict[str, Any]) -> None:
+    """Write a self-contained HTML report; no external assets or network requests."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    raw = html.escape(json.dumps(report, ensure_ascii=False, indent=2))
+    masked = html.escape(json.dumps(_masked(report), ensure_ascii=False, indent=2))
+    summary = report.get("summary", {})
+    findings = report.get("findings", [])
+    verdict = "Differences detected" if findings else "No differences observed"
+    seed = report.get("seed", report.get("demo", {}).get("seed", "not recorded"))
+    contract_hash = report.get("compatibility_contract_sha256", "not recorded")
+    content = (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>TwinCheck evidence report</title><style>"
+        "body{max-width:1000px;margin:2rem auto;padding:0 1rem;font:16px system-ui;line-height:1.5}"
+        "section{border:1px solid #8888;border-radius:12px;padding:1rem;margin:1rem 0}"
+        "pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto}"
+        "table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #8885}"
+        "small{color:gray}</style></head><body>"
+        "<header><small>TWINCHECK OFFLINE EVIDENCE</small><h1>" + html.escape(verdict) + "</h1>"
+        "<p>Differences: <b>" + str(summary.get("differences_found", len(findings))) + "</b>"
+        " · Cases/workflows: <b>" + str(report.get("cases_executed", len(report.get("executions", [])))) + "</b>"
+        " · Elapsed: <b>" + html.escape(str(report.get("elapsed_seconds", 0))) + "s</b>"
+        " · Seed: <b>" + html.escape(str(seed)) + "</b></p>"
+        "<small>Contract SHA-256: " + html.escape(str(contract_hash)) + "</small></header>"
+        "<section><h2>Execution timeline</h2>" + _timeline(report) + "</section>"
+        "<section><h2>Contract-masked evidence</h2><details open><summary>Open masked view</summary><pre>" + masked + "</pre></details>"
+        "<details><summary>Open raw observations</summary><pre>" + raw + "</pre></details></section>"
+        "<section><h2>Interpretation</h2><p>A clean result covers only the cases executed and is not proof of equivalence. "
+        "TwinCheck executes configured targets with the caller's permissions and is not a sandbox.</p></section>"
+        "</body></html>"
+    )
+    destination.write_text(content, encoding="utf-8")
+
+
+def write_github_summary(report: dict[str, Any], path: str | Path | None = None) -> Path:
+    """Append a concise Markdown summary to GITHUB_STEP_SUMMARY."""
+    target = str(path) if path is not None else os.environ.get("GITHUB_STEP_SUMMARY")
+    if not target:
+        raise ValueError("--github-summary requires GITHUB_STEP_SUMMARY to be set")
+    destination = Path(target)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    findings = report.get("findings", [])
+    verdict = "Differences detected" if findings else "No differences observed"
+    lines = [
+        "## TwinCheck result", "", "**" + verdict + "**", "",
+        "- Cases/workflows executed: " + str(report.get("cases_executed", len(report.get("executions", [])))),
+        "- Differences: " + str(report.get("summary", {}).get("differences_found", len(findings))),
+        "- Elapsed: " + str(report.get("elapsed_seconds", 0)) + " seconds",
+        "- Contract SHA-256: " + str(report.get("compatibility_contract_sha256", "not recorded")),
+    ]
+    for index, finding in enumerate(findings[:10], start=1):
+        categories = ", ".join(str(value) for value in finding.get("differences", []))
+        lines.append("- Finding " + str(index) + ": " + (categories or "behavioral difference"))
+    with destination.open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n\n")
+    return destination
