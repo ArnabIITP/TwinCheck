@@ -27,6 +27,8 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["jsonschema>=4.21,<5"]
+openapi = ["PyYAML>=6.0,<7"]
+mcp = ["fastmcp>=4.2,<5"]
 
 [project.scripts]
 twincheck = "twincheck.cli:main"

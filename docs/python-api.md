@@ -96,7 +96,7 @@ Use `contract_from_dict(mapping)` for an already-decoded contract or `load_contr
 
 Use `report_as_json(report)` to serialize a report, `write_json_report(path, report)` to write evidence JSON, and `write_junit_report(path, report)` to write JUnit XML. These are output helpers; the report itself remains a normal Python dictionary.
 
-The first public API covers core command-line comparisons and report/contract helpers. Stateful HTTP comparison and exploration are available through the CLI; the additive stateful HTTP API functions are documented as they become stable.
+The additive API revision 1.1 also exposes `compare_http`, `compare_sequence`, `explore_sequence`, `infer_contract`, `replay_pack`, and `write_html_report`. These additions preserve the API v1 names and defaults. The optional MCP server is installed with `pip install "twincheck[mcp]"` and launched using `twincheck mcp`.
 
 ## Compatibility policy
 

@@ -22,6 +22,8 @@ from .generators import STRATEGIES
 from .report import print_summary, report_as_json, write_junit_report, write_json_report
 from .html_report import write_github_summary, write_html_report
 from .demo import run_demo
+from .agent_verification import build_agent_verdict
+from .mcp_server import run_mcp_server
 from .inference import infer_contract_from_samples
 from .runner import parse_command, run_program
 from .config import load_config
@@ -217,6 +219,12 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--output", help="write a machine-readable JSON evidence report")
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
+
+    verify_parser = subparsers.add_parser("verify", help="summarize a TwinCheck report for a coding agent")
+    verify_parser.add_argument("report", nargs="?", default="-", help="JSON report path; '-' reads standard input")
+    verify_parser.add_argument("--agent-json", action="store_true", help="emit compact machine-readable verdict JSON")
+
+    subparsers.add_parser("mcp", help="run the optional local MCP server over stdio")
 
     export_parser = subparsers.add_parser("export", help="export a finding as a standalone reproducer")
     export_parser.add_argument("--format", required=True, choices=("pytest", "curl", "markdown"))
@@ -503,6 +511,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.subcommand == "verify":
+            if not args.agent_json:
+                raise ValueError("use --agent-json to request the machine-readable verification result")
+            raw = sys.stdin.read() if args.report == "-" else Path(args.report).read_text(encoding="utf-8")
+            try:
+                report_data = json.loads(raw)
+            except (json.JSONDecodeError, RecursionError) as exc:
+                raise ValueError(f"invalid JSON report: {exc}") from exc
+            if not isinstance(report_data, dict) or not isinstance(report_data.get("findings"), list):
+                raise ValueError("input must be a TwinCheck JSON report containing a findings array")
+            verdict = build_agent_verdict(report_data)
+            print(json.dumps(verdict, ensure_ascii=False, separators=(",", ":")))
+            return 1 if verdict["verdict"] == "behavioral_difference_found" else 0
+        if args.subcommand == "mcp":
+            run_mcp_server()
+            return 0
         if args.subcommand == "export":
             destination = export_finding(
                 args.report, format=args.format, output_path=args.output,
