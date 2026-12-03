@@ -13,7 +13,7 @@ Give TwinCheck a reference implementation and a candidate replacement. It runs b
 
 </div>
 
-> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.12.0a1 is published on [PyPI](https://pypi.org/project/twincheck/0.12.0a1/). Install this pre-release explicitly with `python -m pip install --pre twincheck==0.12.0a1`. The source-installation instructions below are for contributors working from the repository.
+> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. TwinCheck 0.13.0 is the prepared stable release target for this branch. PyPI publication is tag-triggered: the package is published only after the reviewed changes are merged to `main` and tag `v0.13.0` is pushed. Before that tag exists, use the source-installation instructions below or the previously published alpha `python -m pip install --pre twincheck==0.12.0a1`.
 
 ## Why TwinCheck?
 
@@ -73,7 +73,7 @@ The example candidate deliberately differs from the reference. TwinCheck should 
 
 For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 
-## What TwinCheck can do today
+![TwinCheck workflow](docs/assets/architecture.svg)\n\n[View the live demo evidence report](https://arnabiitp.github.io/TwinCheck/demo-report.html) · [Read the documentation site](https://arnabiitp.github.io/TwinCheck/)\n\n## What TwinCheck can do today
 
 | Area | Current capability |
 | --- | --- |
@@ -81,13 +81,13 @@ For a complete walkthrough, see the **[Quick-start guide](docs/quickstart.md)**.
 | Input generation | Seeded text, integer-boundary, JSON-shaped and documented JSON Schema-subset generation |
 | Known corpora | Replay UTF-8 corpus files in stable path order before generated cases |
 | Behavioral observations | Compare stdout, stderr, exit status, timeout behavior, output truncation and repeated-run instability |
-| Compatibility contracts | Choose exact or structural JSON comparison, ignore selected JSON Pointer paths, and configure exit-code/timeout comparison |
+| Compatibility contracts | V1 backward compatibility plus v2 wildcard pointers, unordered arrays, numeric tolerances, typed value rules and latency budgets |
 | Local HTTP comparison | Send matching JSON requests to two loopback services and compare status, selected headers and response bodies |
 | Stateful HTTP workflows | Run ordered multi-request workflows with independent cookies, response-value capture, reset checks and bounded exploration |
 | Failure minimization | Reduce stable mismatches using bounded delta debugging |
 | Replay and regression evidence | Save JSON reports, export portable counterexample packs, and replay findings against explicitly supplied targets |
 | CI reporting | Produce human-readable summaries, JSON evidence and JUnit XML |
-| Python API | Versioned API v1 for command-line comparison, contracts and report helpers |
+| Python API | API v1.1 adds HTTP/sequence comparison, exploration, contract inference, pack replay and HTML reports |\n| Coding-agent integration | JSON agent verdicts with JSON Pointer evidence and optional MCP tools |\n| Configuration/import | TOML auto-discovery, OpenAPI 3.x initialization, and redacted HAR sequence imports |
 
 The implementation is deliberately bounded. See [current limitations](docs/roadmap.md) and the [release and compatibility policy](docs/release-process.md) before relying on it in automation.
 

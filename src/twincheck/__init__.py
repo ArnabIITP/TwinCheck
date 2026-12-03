@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version as _distribution_ve
 try:
     __version__ = _distribution_version("twincheck")
 except PackageNotFoundError:
-    __version__ = "0.12.0a1"
+    __version__ = "0.13.0"
 
 from .api import (
     API_VERSION, API_REVISION, CONTRACT_SCHEMA_VERSION,
