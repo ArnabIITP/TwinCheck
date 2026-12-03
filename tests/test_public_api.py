@@ -6,6 +6,7 @@ import shlex
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -117,6 +118,37 @@ class PublicAPITests(unittest.TestCase):
             write_junit_report(junit_path, report)
             self.assertEqual(json.loads(json_path.read_text(encoding="utf-8")), report)
             self.assertEqual(ET.parse(junit_path).getroot().tag, "testsuite")
+
+    def test_stateful_api_forwards_namespace_and_target_reset_hooks(self):
+        sequence = {"schema_version": 1, "steps": []}
+        with patch("twincheck.api.run_http_sequence_comparison", return_value={"findings": []}) as compare:
+            compare_sequence(
+                "http://127.0.0.1:8001",
+                "http://127.0.0.1:8002",
+                sequence,
+                namespace_header="X-TwinCheck-Run-Id",
+                reference_reset_command="python reset_reference.py",
+                candidate_reset_command="python reset_candidate.py",
+            )
+            kwargs = compare.call_args.kwargs
+            self.assertEqual(kwargs["namespace_header"], "X-TwinCheck-Run-Id")
+            self.assertEqual(kwargs["reference_reset_command"], "python reset_reference.py")
+            self.assertEqual(kwargs["candidate_reset_command"], "python reset_candidate.py")
+
+        with patch("twincheck.api.run_http_sequence_exploration", return_value={"findings": []}) as explore:
+            explore_sequence(
+                "http://127.0.0.1:8001",
+                "http://127.0.0.1:8002",
+                sequence,
+                sequence,
+                namespace_header="X-TwinCheck-Run-Id",
+                reference_reset_command="python reset_reference.py",
+                candidate_reset_command="python reset_candidate.py",
+            )
+            kwargs = explore.call_args.kwargs
+            self.assertEqual(kwargs["namespace_header"], "X-TwinCheck-Run-Id")
+            self.assertEqual(kwargs["reference_reset_command"], "python reset_reference.py")
+            self.assertEqual(kwargs["candidate_reset_command"], "python reset_candidate.py")
 
     def test_additive_api_v11_surface_and_inference(self):
         for function in (compare_http, compare_sequence, explore_sequence, infer_contract, replay_pack, write_html_report, write_github_summary, export_finding, build_agent_verdict):

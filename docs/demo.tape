@@ -6,9 +6,8 @@ Set Height 650
 Set Theme "Catppuccin Mocha"
 Set PlaybackSpeed 1.0
 Hide
-Type "python -m pip install -e ."
+Type "mkdir -p reports"
 Enter
-Sleep 2s
 Show
 Type "twincheck demo --output reports/demo.json --html reports/demo.html"
 Enter
