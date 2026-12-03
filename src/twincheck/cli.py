@@ -802,7 +802,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 contract=load_contract(args.contract) if args.contract else None,
             )
         return _write_outputs(args, report)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
         print(f"twincheck: error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

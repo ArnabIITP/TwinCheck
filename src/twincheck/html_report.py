@@ -12,21 +12,36 @@ def _redact(document: Any, pointer: str) -> None:
     if not isinstance(pointer, str) or not pointer.startswith("/"):
         return
     parts = [item.replace("~1", "/").replace("~0", "~") for item in pointer[1:].split("/")]
-    node = document
-    for part in parts[:-1]:
-        if isinstance(node, dict):
-            node = node.get(part)
+    def apply(node: Any, index: int) -> None:
+        part = parts[index]
+        last = index == len(parts) - 1
+        if part == "*":
+            if isinstance(node, dict):
+                children = list(node.values())
+                if last:
+                    node.clear()
+                else:
+                    for child in children:
+                        apply(child, index + 1)
+            elif isinstance(node, list):
+                if last:
+                    for child_index in range(len(node)):
+                        node[child_index] = "<ignored>"
+                else:
+                    for child in node:
+                        apply(child, index + 1)
+            return
+        if last:
+            if isinstance(node, dict):
+                node.pop(part, None)
+            elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+                node[int(part)] = "<ignored>"
+            return
+        if isinstance(node, dict) and part in node:
+            apply(node[part], index + 1)
         elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-            node = node[int(part)]
-        else:
-            return
-        if node is None:
-            return
-    leaf = parts[-1]
-    if isinstance(node, dict):
-        node.pop(leaf, None)
-    elif isinstance(node, list) and leaf.isdigit() and int(leaf) < len(node):
-        node[int(leaf)] = "<ignored>"
+            apply(node[int(part)], index + 1)
+    apply(document, 0)
 
 
 def _masked(report: dict[str, Any]) -> dict[str, Any]:
