@@ -12,9 +12,9 @@ from urllib.request import HTTPCookieProcessor, ProxyHandler, build_opener
 from .. import __version__
 from ..compare import CompareOptions, _behavior_signature, difference_kinds
 from ..contract import CompatibilityContract, OutputContract
-from ..http_engine import HttpTarget, _NoRedirectHandler, _read_response, parse_request_headers, validate_local_base_url
+from ..http_engine import HttpTarget, _HEADER_NAME, _NoRedirectHandler, _read_response, parse_request_headers, validate_local_base_url
 from ..report import REPORT_SCHEMA_VERSION
-from ..runner import Observation
+from ..runner import Observation, parse_command, run_program
 _MAX_SEQUENCE_FILE_BYTES = 5 * 1024 * 1024
 _MAX_SEQUENCE_STEPS = 25
 _MAX_SEQUENCE_BODY_BYTES = 10 * 1024 * 1024
@@ -382,6 +382,27 @@ def _build_behavior_coverage(step_results: Sequence[Mapping[str, Any]]) -> dict[
 
 
 
+
+def _run_reset_command(
+    command: str | None, *, target_label: str, timeout: float, max_output_bytes: int
+) -> None:
+    """Run one user-supplied reset hook without a shell or report leakage."""
+    if command is None:
+        return
+    if not isinstance(command, str) or not command.strip() or len(command) > 4096:
+        raise ValueError(f"{target_label} reset command must be a non-empty command of at most 4096 characters")
+    result = run_program(
+        parse_command(command),
+        "",
+        timeout=timeout,
+        max_output_bytes=max_output_bytes,
+    )
+    if result.timed_out:
+        raise ValueError(f"{target_label} reset command timed out")
+    if result.returncode != 0 or result.stdout_truncated or result.stderr_truncated or result.output_limit_exceeded:
+        raise ValueError(f"{target_label} reset command failed or exceeded its output limit")
+
+
 def run_http_sequence_comparison(
     *,
     reference_url: str,
@@ -397,6 +418,9 @@ def run_http_sequence_comparison(
     reset_sequence: Mapping[str, Any] | None = None,
     reset_sequence_sha256: str | None = None,
     include_behavior_coverage: bool = False,
+    namespace_header: str | None = None,
+    reference_reset_command: str | None = None,
+    candidate_reset_command: str | None = None,
 ) -> dict[str, Any]:
     """Run a defined multi-request API workflow on both loopback implementations."""
     validate_sequence(dict(sequence))
@@ -426,9 +450,19 @@ def run_http_sequence_comparison(
     validated_headers = parse_request_headers([f"{name}: {value}" for name, value in request_headers])
     normalized_headers = tuple((name.lower(), value) for name, value in validated_headers)
     normalized_response_headers = tuple(sorted({"content-type", *(name.strip().lower() for name in response_headers)}))
-    from ..http_engine import _HEADER_NAME
     if any(not _HEADER_NAME.fullmatch(name) for name in normalized_response_headers):
         raise ValueError("--response-header must name a valid HTTP header")
+    if namespace_header is not None:
+        if not isinstance(namespace_header, str) or not _HEADER_NAME.fullmatch(namespace_header):
+            raise ValueError("namespace_header must be a valid HTTP header name")
+        if any(name.lower() == namespace_header.lower() for name, _ in normalized_headers):
+            raise ValueError("namespace_header must not duplicate an explicit request header")
+    for label, command in (
+        ("reference", reference_reset_command),
+        ("candidate", candidate_reset_command),
+    ):
+        if command is not None and (not isinstance(command, str) or not command.strip() or len(command) > 4096):
+            raise ValueError(f"{label} reset command must be non-empty and at most 4096 characters")
 
     contract = contract or CompatibilityContract(name="stateful-http-json-default", stdout=OutputContract(mode="json"))
     options = CompareOptions(timeout=timeout, max_output_bytes=max_output_bytes, contract=contract)
@@ -436,6 +470,18 @@ def run_http_sequence_comparison(
     runs: list[dict[str, Any]] = []
     reset_health_runs: list[dict[str, Any]] = []
     for repeat_index in range(repeat):
+        run_headers = normalized_headers
+        if namespace_header is not None:
+            namespace_value = f"twincheck-{sequence_sha256[:16]}-{repeat_index + 1}"
+            run_headers = (*normalized_headers, (namespace_header.lower(), namespace_value))
+        _run_reset_command(
+            reference_reset_command, target_label="reference", timeout=timeout,
+            max_output_bytes=max_output_bytes,
+        )
+        _run_reset_command(
+            candidate_reset_command, target_label="candidate", timeout=timeout,
+            max_output_bytes=max_output_bytes,
+        )
         if reset_sequence is not None:
             reset_run = _one_sequence_run(
                 sequence=reset_sequence,
@@ -443,7 +489,7 @@ def run_http_sequence_comparison(
                 candidate_url=candidate_base,
                 timeout=timeout,
                 max_output_bytes=max_output_bytes,
-                request_headers=normalized_headers,
+                request_headers=run_headers,
                 response_headers=normalized_response_headers,
                 options=options,
             )

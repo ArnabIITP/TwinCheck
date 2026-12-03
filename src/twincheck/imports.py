@@ -247,7 +247,7 @@ def init_from_openapi(path: str | Path, output_dir: str | Path = ".") -> dict[st
     })
     config = (
         "# Generated from an OpenAPI 3.x document. Review before running.\n"
-        "[http]\nreference_url = \"http://127.0.0.1:8001\"\ncandidate_url = \"http://127.0.0.1:8002\"\nsequence = \"openapi-sequence.json\"\n\n"
+        "[http]\nreference_url = \"http://127.0.0.1:8001\"\ncandidate_url = \"http://127.0.0.1:8002\"\nsequence = \"openapi-sequence.json\"\nnamespace_header = \"X-TwinCheck-Run-Id\"\n\n"
         "[contract]\nfile = \"compatibility-contract.json\"\n\n"
         "[output]\nformat = \"text\"\n"
     )

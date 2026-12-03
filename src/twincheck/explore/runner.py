@@ -45,6 +45,9 @@ def run_http_sequence_exploration(
     mode: str = "static",
     max_adaptive_candidates: int = 8,
     max_run_seconds: float = 300.0,
+    namespace_header: str | None = None,
+    reference_reset_command: str | None = None,
+    candidate_reset_command: str | None = None,
 ) -> dict[str, Any]:
     """Explore resettable workflows in static or opt-in observation-driven mode."""
     variants = generate_sequence_variants(sequence, max_cases=max_cases, seed=seed)
@@ -113,6 +116,9 @@ def run_http_sequence_exploration(
             reset_sequence=reset_sequence,
             reset_sequence_sha256=reset_sequence_sha256,
             include_behavior_coverage=True,
+            namespace_header=namespace_header,
+            reference_reset_command=reference_reset_command,
+            candidate_reset_command=candidate_reset_command,
         )
 
     if canonical_variants:

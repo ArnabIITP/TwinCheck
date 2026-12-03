@@ -9,7 +9,8 @@ _ALLOWED_FIELDS = {
     "targets": {"reference", "candidate", "cwd"},
     "contract": {"file"},
     "http": {"reference_url", "candidate_url", "sequence", "reset_sequence", "schema",
-             "method", "path", "headers", "response_headers"},
+             "method", "path", "headers", "response_headers", "namespace_header",
+             "reference_reset_command", "candidate_reset_command"},
     "explore": {"enabled", "allow_side_effects", "cases", "seed", "repeat", "timeout",
                 "max_output_bytes", "strategy", "mode", "minimize",
                 "max_findings_to_minimize", "max_minimization_trials",
@@ -55,7 +56,8 @@ def load_config(path: str | Path | None = None) -> tuple[dict[str, Any], Path | 
         for key in ("reference_url", "candidate_url"):
             if not isinstance(http.get(key), str) or not http[key].strip():
                 raise ValueError(f"[http].{key} must be a non-empty URL string")
-        for key in ("sequence", "reset_sequence", "schema", "path", "method"):
+        for key in ("sequence", "reset_sequence", "schema", "path", "method", "namespace_header",
+                    "reference_reset_command", "candidate_reset_command"):
             if key in http and not isinstance(http[key], str):
                 raise ValueError(f"[http].{key} must be a string")
         for key in ("headers", "response_headers"):
