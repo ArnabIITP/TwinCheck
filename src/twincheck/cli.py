@@ -20,6 +20,8 @@ from .stateful_http import load_sequence, run_http_sequence_comparison, validate
 from .stateful_explore import run_http_sequence_exploration
 from .generators import STRATEGIES
 from .report import print_summary, report_as_json, write_junit_report, write_json_report
+from .html_report import write_github_summary, write_html_report
+from .demo import run_demo
 
 
 def _add_process_options(parser: argparse.ArgumentParser) -> None:
@@ -211,6 +213,21 @@ def build_parser() -> argparse.ArgumentParser:
     replay_sequence_pack.add_argument("--junit", help="write JUnit XML for CI ingestion")
     replay_sequence_pack.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
 
+    demo = subparsers.add_parser("demo", help="run a self-contained stateful HTTP regression demonstration")
+    demo.add_argument("--seed", type=int, default=17, help="recorded demonstration seed (default: 17)")
+    demo.add_argument("--output", help="write JSON evidence to this path")
+    demo.add_argument("--junit", help="write JUnit XML to this path")
+    demo.add_argument("--format", choices=("text", "json"), default="text", help="console output format")
+
+    # Report presentation options are available consistently on all commands.
+    for command_parser in subparsers.choices.values():
+        command_parser.add_argument("--html", help="write a self-contained offline HTML evidence report")
+        command_parser.add_argument("--github-summary", action="store_true", help="append Markdown to GITHUB_STEP_SUMMARY")
+        color_group = command_parser.add_mutually_exclusive_group()
+        color_group.add_argument("--color", dest="color", action="store_true", help="force ANSI color in text output")
+        color_group.add_argument("--no-color", dest="color", action="store_false", help="disable ANSI color in text output")
+        command_parser.set_defaults(color=None)
+
     return parser
 
 
@@ -219,14 +236,23 @@ def _write_outputs(args: argparse.Namespace, report: dict[str, object]) -> int:
         write_json_report(args.output, report)  # type: ignore[arg-type]
     if args.junit:
         write_junit_report(args.junit, report)  # type: ignore[arg-type]
+    if getattr(args, "html", None):
+        write_html_report(args.html, report)  # type: ignore[arg-type]
+    if getattr(args, "github_summary", False):
+        write_github_summary(report)  # type: ignore[arg-type]
     if args.format == "json":
         print(report_as_json(report))  # type: ignore[arg-type]
     else:
-        print_summary(report, stream=sys.stdout)  # type: ignore[arg-type]
+        print_summary(report, stream=sys.stdout, color=getattr(args, "color", None))  # type: ignore[arg-type]
         if args.output:
             print(f"\nJSON report: {Path(args.output)}")
         if args.junit:
             print(f"JUnit report: {Path(args.junit)}")
+        if getattr(args, "html", None):
+            print(f"HTML report: {Path(args.html)}")
+    if args.subcommand == "demo":
+        print("\nThe mismatch is intentional: the second cart read exposes the read-side-effect regression.")
+        return 0
     return 1 if report["findings"] else 0  # type: ignore[index]
 
 
@@ -318,6 +344,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.subcommand == "demo":
+            report = run_demo(seed=args.seed)
+            if not report.get("findings"):
+                raise RuntimeError("the demo did not detect its intentionally seeded regression")
+            return _write_outputs(args, report)
         if args.subcommand == "export-pack":
             manifest = export_cases_from_report(args.report, args.output)
             print(f"Exported {manifest['case_count']} unique counterexample(s) to {Path(args.output)}")
