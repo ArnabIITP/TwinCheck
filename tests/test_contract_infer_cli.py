@@ -14,7 +14,7 @@ class ContractInferCliTests(unittest.TestCase):
             root = Path(folder)
             script = root / "reference.py"
             script.write_text(
-                "import json, uuid\\nprint(json.dumps({'id':str(uuid.uuid4()),'stable':1}))\\n",
+                "import json, uuid\nprint(json.dumps({'id':str(uuid.uuid4()),'stable':1}))\\n",
                 encoding="utf-8",
             )
             contract_path = root / "compatibility-contract.json"
