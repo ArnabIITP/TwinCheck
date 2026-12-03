@@ -88,5 +88,76 @@ class ContractTests(unittest.TestCase):
                 load_contract(path)
 
 
+    def test_v2_wildcard_ignore_paths_apply_to_each_array_item(self):
+        contract = contract_from_dict({
+            "schema_version": 2,
+            "stdout": {"mode": "json", "ignore_paths": ["/items/*/request_id"]},
+        })
+        left = self.observation(stdout='{"items":[{"request_id":"a","value":1},{"request_id":"b","value":2}]}')
+        right = self.observation(stdout='{"items":[{"request_id":"x","value":1},{"request_id":"y","value":2}]}')
+        self.assertEqual(difference_kinds(left, right, CompareOptions(contract=contract)), [])
+
+    def test_v2_unordered_arrays_are_multisets(self):
+        contract = contract_from_dict({
+            "schema_version": 2,
+            "stdout": {"mode": "json", "unordered_arrays": ["/items"]},
+        })
+        left = self.observation(stdout='{"items":[{"id":1},{"id":2},{"id":2}]}')
+        reordered = self.observation(stdout='{"items":[{"id":2},{"id":1},{"id":2}]}')
+        missing_duplicate = self.observation(stdout='{"items":[{"id":2},{"id":1},{"id":3}]}')
+        self.assertEqual(difference_kinds(left, reordered, CompareOptions(contract=contract)), [])
+        self.assertEqual(difference_kinds(left, missing_duplicate, CompareOptions(contract=contract)), ["stdout"])
+
+    def test_v2_sorted_arrays_by_key(self):
+        contract = contract_from_dict({
+            "schema_version": 2,
+            "stdout": {"mode": "json", "sort_arrays_by": {"/items": "id"}},
+        })
+        left = self.observation(stdout='{"items":[{"id":"b","v":2},{"id":"a","v":1}]}')
+        right = self.observation(stdout='{"items":[{"id":"a","v":1},{"id":"b","v":2}]}')
+        self.assertEqual(difference_kinds(left, right, CompareOptions(contract=contract)), [])
+
+    def test_v2_numeric_tolerances_and_value_rules(self):
+        contract = contract_from_dict({
+            "schema_version": 2,
+            "stdout": {
+                "mode": "json",
+                "numeric_tolerances": {"/temperature": {"absolute": 0.1, "relative": 0.01}},
+                "value_rules": {
+                    "/id": {"type": "uuid"},
+                    "/created": {"type": "iso8601"},
+                    "/count": {"type": "integer"},
+                    "/label": {"type": "non_empty_string"},
+                    "/code": {"type": "regex", "pattern": "ORD-[0-9]{4}"},
+                },
+            },
+        })
+        left = self.observation(stdout='{"temperature":20.0,"id":"00000000-0000-4000-8000-000000000001","created":"2026-01-01T00:00:00Z","count":4,"label":"ready","code":"ORD-1234"}')
+        right = self.observation(stdout='{"temperature":20.05,"id":"00000000-0000-4000-8000-000000000002","created":"2026-01-02T00:00:00Z","count":4.0,"label":"done","code":"ORD-9999"}')
+        self.assertEqual(difference_kinds(left, right, CompareOptions(contract=contract)), [])
+        invalid = self.observation(stdout='{"temperature":20.05,"id":"not-a-uuid","created":"2026-01-02T00:00:00Z","count":4,"label":"done","code":"ORD-9999"}')
+        self.assertEqual(difference_kinds(left, invalid, CompareOptions(contract=contract)), ["stdout"])
+
+    def test_v2_latency_budgets_compare_candidate_observation(self):
+        contract = contract_from_dict({"schema_version": 2, "max_latency_ratio": 2.0, "max_latency_ms": 100})
+        reference = Observation(0, "ok", "", False, 0.02)
+        within = Observation(0, "ok", "", False, 0.04)
+        over_ratio = Observation(0, "ok", "", False, 0.05)
+        over_absolute = Observation(0, "ok", "", False, 0.2)
+        options = CompareOptions(contract=contract)
+        self.assertEqual(difference_kinds(reference, within, options), [])
+        self.assertEqual(difference_kinds(reference, over_ratio, options), ["latency_budget"])
+        self.assertEqual(difference_kinds(reference, over_absolute, options), ["latency_budget"])
+
+    def test_v1_contracts_remain_backward_compatible(self):
+        legacy = contract_from_dict({
+            "schema_version": 1, "name": "legacy",
+            "stdout": {"mode": "json", "ignore_paths": ["/nonce"]},
+        })
+        self.assertEqual(legacy.schema_version, 1)
+        self.assertEqual(legacy.to_dict()["schema_version"], 1)
+        self.assertNotIn("unordered_arrays", legacy.to_dict()["stdout"])
+
+
 if __name__ == "__main__":
     unittest.main()
