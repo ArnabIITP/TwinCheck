@@ -30,7 +30,7 @@ test = ["jsonschema>=4.21,<5"]
 openapi = ["PyYAML>=6.0,<7"]
 mcp = ["fastmcp>=4.2,<5"]
 docs = ["mkdocs-material>=9.8,<10"]
-dev = ["ruff>=0.9,<1", "mypy>=1.15,<2"]
+dev = ["ruff>=0.9,<1", "mypy>=1.15,<3"]
 
 [project.scripts]
 twincheck = "twincheck.cli:main"
