@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
-from .contract import CompatibilityContract, OutputContract, json_output_equal, json_output_signature
+from .contract import CompatibilityContract, OutputContract, json_output_equal, json_output_repeat_consistent, json_output_signature
 from .runner import Observation, run_program
 
 
@@ -104,6 +104,35 @@ def _behavior_signature(observation: Observation, options: CompareOptions) -> tu
     )
 
 
+def observations_repeat_consistent(
+    baseline: Observation,
+    other: Observation,
+    options: CompareOptions,
+) -> bool:
+    """Return True when two repeated observations from the same target are contract-consistent."""
+    if options.contract.compare_timeout and baseline.timed_out != other.timed_out:
+        return False
+    if (not options.ignore_exit_code and options.contract.compare_exit_code
+            and baseline.returncode != other.returncode):
+        return False
+    if baseline.stdout_truncated != other.stdout_truncated or baseline.stderr_truncated != other.stderr_truncated:
+        return False
+
+    if options.contract.stdout.mode == "json":
+        if not json_output_repeat_consistent(baseline.stdout, other.stdout, options.contract.stdout):
+            return False
+    elif normalize_output(baseline.stdout, options) != normalize_output(other.stdout, options):
+        return False
+
+    if not options.ignore_stderr:
+        if options.contract.stderr.mode == "json":
+            if not json_output_repeat_consistent(baseline.stderr, other.stderr, options.contract.stderr):
+                return False
+        elif normalize_output(baseline.stderr, options) != normalize_output(other.stderr, options):
+            return False
+    return True
+
+
 def execute_pair_runs(
     reference_command: Sequence[str],
     candidate_command: Sequence[str],
@@ -128,9 +157,9 @@ def execute_pair_runs(
         ))
 
     differences = difference_kinds(reference_runs[0], candidate_runs[0], options)
-    if len({_behavior_signature(item, options) for item in reference_runs}) > 1:
+    if any(not observations_repeat_consistent(reference_runs[0], item, options) for item in reference_runs[1:]):
         differences.append("reference_unstable")
-    if len({_behavior_signature(item, options) for item in candidate_runs}) > 1:
+    if any(not observations_repeat_consistent(candidate_runs[0], item, options) for item in candidate_runs[1:]):
         differences.append("candidate_unstable")
     return reference_runs, candidate_runs, differences
 

@@ -14,7 +14,7 @@ from ..report import REPORT_SCHEMA_VERSION
 _MAX_EXPLORE_CASES = 200
 _MAX_MINIMIZATION_TRIALS = 200
 _TEMPLATE_RE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
-_SENSITIVE_FIELD_NAME_RE = re.compile(r"(?:pass(?:word)?|secret|token|authorization|cookie|session|credential|api[_-]?key)", re.IGNORECASE)
+from .._privacy import SENSITIVE_KEY_RE as _SENSITIVE_FIELD_NAME_RE
 
 
 from .variants import SequenceVariant, _alternatives, _canonical, _leaf_values, _same_steps_digest, _set_nested, _sha256_text, _valid_variant, _variant_sequence, _TEMPLATE_RE

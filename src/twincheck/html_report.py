@@ -4,14 +4,10 @@ import copy
 import html
 import json
 import os
-import re
 from pathlib import Path
 from typing import Any
 
-_SENSITIVE_FIELD_NAME_RE = re.compile(
-    r"(?:password|passwd|secret|token|authorization|cookie|session|credential|api[_-]?key)",
-    re.IGNORECASE,
-)
+from ._privacy import SENSITIVE_KEY_RE as _SENSITIVE_FIELD_NAME_RE, looks_like_secret_value
 
 
 def _redact(document: Any, pointer: str) -> None:
@@ -89,16 +85,21 @@ def _apply_value_rule(document: Any, pointer: str, rule_type: str) -> None:
 
 
 def _redact_sensitive_fields(value: Any) -> None:
-    """Mask common secret-bearing JSON keys in the contract-masked report."""
+    """Mask common secret-bearing JSON keys and recognized secret values in the masked report."""
     if isinstance(value, dict):
         for key, item in list(value.items()):
             if _SENSITIVE_FIELD_NAME_RE.search(str(key)):
                 value[key] = "<redacted>"
+            elif isinstance(item, str) and looks_like_secret_value(item):
+                value[key] = "<redacted>"
             else:
                 _redact_sensitive_fields(item)
     elif isinstance(value, list):
-        for item in value:
-            _redact_sensitive_fields(item)
+        for index, item in enumerate(value):
+            if isinstance(item, str) and looks_like_secret_value(item):
+                value[index] = "<redacted>"
+            else:
+                _redact_sensitive_fields(item)
 
 
 def _masked(report: dict[str, Any]) -> dict[str, Any]:

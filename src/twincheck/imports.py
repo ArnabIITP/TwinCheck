@@ -16,7 +16,7 @@ from .stateful_http import validate_sequence
 
 _MAX_IMPORT_BYTES = 20 * 1024 * 1024
 _METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
-_SECRET_KEY = re.compile(r"(?:pass(?:word)?|secret|token|api[_-]?key|authorization|cookie|session|credential)", re.I)
+from ._privacy import SENSITIVE_KEY_RE as _SECRET_KEY, looks_like_secret_value
 _ID_KEY = re.compile(r"(?:^id$|_id$|Id$)", re.I)
 
 
@@ -274,8 +274,11 @@ def _redact_json(value: Any, path: tuple[str, ...] = ()) -> Any:
         return result
     if isinstance(value, list):
         return [_redact_json(item, path) for item in value[:100]]
-    if isinstance(value, str) and len(value) > 100_000:
-        return value[:100_000] + "<truncated>"
+    if isinstance(value, str):
+        if looks_like_secret_value(value):
+            return "<redacted>"
+        if len(value) > 100_000:
+            return value[:100_000] + "<truncated>"
     return value
 
 

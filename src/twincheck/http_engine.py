@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from . import __version__
-from .compare import CompareOptions, _behavior_signature, difference_kinds
+from .compare import CompareOptions, difference_kinds, observations_repeat_consistent
 from .contract import CompatibilityContract, OutputContract
 from .report import REPORT_SCHEMA_VERSION
 from .runner import Observation
@@ -128,12 +128,14 @@ def _read_response(
             too_large = len(raw_body) > max_output_bytes
             if too_large:
                 raw_body = raw_body[:max_output_bytes]
-            response_header_map = {name.lower(): value for name, value in response.headers.items()}
-            selected_headers = {
-                name: response_header_map[name]
-                for name in target.response_headers
-                if name in response_header_map
-            }
+            response_header_values: dict[str, list[str]] = {}
+            for name, value in response.headers.items():
+                response_header_values.setdefault(name.lower(), []).append(value)
+            selected_headers: dict[str, str | list[str]] = {}
+            for name in target.response_headers:
+                if name in response_header_values:
+                    values = response_header_values[name]
+                    selected_headers[name] = values[0] if len(values) == 1 else values
     except (socket.timeout, TimeoutError):
         return Observation(
             returncode=None, stdout="", stderr="", timed_out=True,
@@ -169,9 +171,34 @@ def _read_response(
     envelope = {"status": status, "headers": selected_headers, "body": body}
     encoded = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     encoded_bytes = encoded.encode("utf-8")
-    output_truncated = too_large or len(encoded_bytes) > max_output_bytes
-    if len(encoded_bytes) > max_output_bytes:
-        encoded = encoded_bytes[:max_output_bytes].decode("utf-8", errors="ignore")
+    bytes_seen = len(encoded_bytes)
+    output_truncated = too_large or bytes_seen > max_output_bytes
+    if bytes_seen > max_output_bytes:
+        # Preserve valid JSON when the envelope wrapper pushes bytes past max_output_bytes.
+        preview_source = raw_body[: min(len(raw_body), 4096)].decode("utf-8", errors="replace")
+        base_envelope = {"status": status, "headers": selected_headers, "body": {"truncated": True, "preview": ""}}
+        base_encoded = json.dumps(base_envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        remaining = max_output_bytes - len(base_encoded.encode("utf-8"))
+        if remaining > 0 and preview_source:
+            preview = preview_source[:remaining]
+            while preview:
+                candidate_envelope = {
+                    "status": status,
+                    "headers": selected_headers,
+                    "body": {"truncated": True, "preview": preview},
+                }
+                candidate_encoded = json.dumps(candidate_envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                if len(candidate_encoded.encode("utf-8")) <= max_output_bytes:
+                    encoded = candidate_encoded
+                    break
+                preview = preview[: len(preview) // 2]
+            else:
+                encoded = base_encoded
+        elif len(base_encoded.encode("utf-8")) <= max_output_bytes:
+            encoded = base_encoded
+        else:
+            minimal = {"status": status, "headers": {}, "body": {"truncated": True}}
+            encoded = json.dumps(minimal, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return Observation(
         returncode=0,
         stdout=encoded,
@@ -179,7 +206,7 @@ def _read_response(
         timed_out=False,
         duration_seconds=time.perf_counter() - started,
         stdout_truncated=output_truncated,
-        stdout_bytes_seen=len(encoded_bytes) + (1 if output_truncated else 0),
+        stdout_bytes_seen=bytes_seen + (1 if too_large else 0),
         output_limit_exceeded=output_truncated,
     )
 
@@ -258,9 +285,9 @@ def run_http_comparison(
             reference_runs.append(_read_response(reference, input_text, timeout=timeout, max_output_bytes=max_output_bytes))
             candidate_runs.append(_read_response(candidate, input_text, timeout=timeout, max_output_bytes=max_output_bytes))
         differences = difference_kinds(reference_runs[0], candidate_runs[0], options)
-        if len({_behavior_signature(item, options) for item in reference_runs}) > 1:
+        if any(not observations_repeat_consistent(reference_runs[0], item, options) for item in reference_runs[1:]):
             differences.append("reference_unstable")
-        if len({_behavior_signature(item, options) for item in candidate_runs}) > 1:
+        if any(not observations_repeat_consistent(candidate_runs[0], item, options) for item in candidate_runs[1:]):
             differences.append("candidate_unstable")
         digest = hashlib.sha256(input_text.encode("utf-8")).hexdigest()
         executions.append({"case_index": case_index, "input_sha256": digest, "differences": list(differences)})
