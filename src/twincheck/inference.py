@@ -3,13 +3,10 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from typing import Any
+from ._privacy import SENSITIVE_KEY_RE as _SENSITIVE_FIELD_NAME_RE, redact_sensitive_data
 from .contract import CompatibilityContract, OutputContract, ValueRule
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-_SENSITIVE_FIELD_NAME_RE = re.compile(
-    r"(?:password|passwd|secret|token|authorization|cookie|session|credential|api[_-]?key)",
-    re.IGNORECASE,
-)
 _MAX_SAMPLES_PER_POINTER = 20
 
 
@@ -39,21 +36,16 @@ def _infer_type(values: list[Any]) -> str | None:
 
 
 def _safe_sample(value: Any, *, depth: int = 0) -> Any:
-    """Redact secret-bearing keys before inferred samples are written to disk."""
-    if depth >= 8:
-        return "<depth-limit>"
-    if isinstance(value, dict):
-        result = {}
-        for key, item in list(value.items())[:100]:
-            result[key] = "<redacted>" if _SENSITIVE_FIELD_NAME_RE.search(str(key)) else _safe_sample(item, depth=depth + 1)
-        return result
-    if isinstance(value, list):
-        return [_safe_sample(item, depth=depth + 1) for item in value[:100]]
-    if isinstance(value, str) and len(value) > 2000:
-        return value[:2000] + "<truncated>"
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    return str(value)[:2000]
+    """Redact secret-bearing keys and recognized secret values before writing samples."""
+    return redact_sensitive_data(
+        value,
+        depth=depth,
+        max_depth=8,
+        max_items=100,
+        max_str_chars=2000,
+        truncate_suffix="<truncated>",
+        scrub_values=True,
+    )
 
 
 def _sample_values(values: list[Any], path: tuple[str, ...]) -> list[Any]:

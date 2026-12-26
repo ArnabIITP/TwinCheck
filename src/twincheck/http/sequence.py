@@ -23,7 +23,7 @@ _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_RE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 _PLACEHOLDER_SENTINEL = "\u0000TWINCHECK_TEMPLATE_"
-_SENSITIVE_POINTER_SEGMENT = re.compile(r"(?:pass(?:word)?|secret|token|authorization|cookie|session|credential|api[_-]?key)", re.IGNORECASE)
+from .._privacy import SENSITIVE_KEY_RE as _SENSITIVE_POINTER_SEGMENT
 
 def load_sequence(path: str | Path) -> tuple[dict[str, Any], str]:
     """Load a bounded stateful workflow JSON file and return its byte hash."""

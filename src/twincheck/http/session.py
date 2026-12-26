@@ -23,9 +23,12 @@ _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_RE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 _PLACEHOLDER_SENTINEL = "\u0000TWINCHECK_TEMPLATE_"
-_SENSITIVE_POINTER_SEGMENT = re.compile(r"(?:pass(?:word)?|secret|token|authorization|cookie|session|credential|api[_-]?key)", re.IGNORECASE)
-
-
+from .._pointers import pointer_matches_ignored
+from .._privacy import (
+    SENSITIVE_KEY_RE as _SENSITIVE_POINTER_SEGMENT,
+    escape_sensitive_segment as _pointer_escape,
+    sanitize_pointer as _sanitize_pointer,
+)
 from .sequence import _TEMPLATE_RE, _PLACEHOLDER_SENTINEL, _decode_pointer_segment
 
 def _render_value(value: Any, variables: Mapping[str, Any], *, encode_for_path: bool = False) -> Any:
@@ -88,33 +91,8 @@ def _make_session_opener():
     return build_opener(ProxyHandler({}), _NoRedirectHandler(), HTTPCookieProcessor(CookieJar()))
 
 
-_SENSITIVE_POINTER_SEGMENT = re.compile(
-    r"(?:pass(?:word)?|secret|token|authorization|cookie|session|credential|api[_-]?key)",
-    re.IGNORECASE,
-)
-
-
-
-def _pointer_escape(segment: str) -> str:
-    if _SENSITIVE_POINTER_SEGMENT.search(segment):
-        return "<redacted-key>"
-    return segment.replace("~", "~0").replace("/", "~1")
-
-
-
 def _is_ignored_pointer(pointer: str, ignored_paths: Sequence[str]) -> bool:
-    return any(pointer == item or pointer.startswith(item.rstrip("/") + "/") for item in ignored_paths)
-
-
-
-def _sanitize_pointer(pointer: str) -> str:
-    """Redact sensitive key names in a JSON Pointer used for display."""
-    if not pointer.startswith("/"):
-        return pointer
-    segments = pointer[1:].split("/")
-    return "/" + "/".join(
-        "<redacted-key>" if _SENSITIVE_POINTER_SEGMENT.search(segment) else segment
-        for segment in segments
-    )
+    """Return True when `pointer` matches any exact, prefix, or wildcard ignore rule."""
+    return pointer_matches_ignored(pointer, ignored_paths)
 
 

@@ -1,44 +1,27 @@
 """Compact, privacy-aware verification summaries for coding agents."""
 from __future__ import annotations
 import json
-import re
 from pathlib import Path
 from typing import Any
+
+from ._pointers import escape_pointer_segment as _escape, pointer_matches_ignored as _ignored
+from ._privacy import SENSITIVE_KEY_RE as _SECRET_KEY, redact_sensitive_data
 
 _MAX_REPORT_BYTES = 20 * 1024 * 1024
 _MAX_DIFFS = 100
 _MAX_VALUE_CHARS = 2000
-_SECRET_KEY = re.compile(r"(?:password|passwd|secret|token|authorization|cookie|session|credential|api[_-]?key)", re.IGNORECASE)
-
-
-def _escape(segment: str) -> str:
-    return segment.replace("~", "~0").replace("/", "~1")
-
-
-def _ignored(pointer: str, rules: list[str]) -> bool:
-    parts = pointer[1:].split("/") if pointer else []
-    for rule in rules:
-        rule_parts = rule[1:].split("/") if isinstance(rule, str) and rule.startswith("/") else []
-        if len(rule_parts) == len(parts) and all(a == "*" or a == b for a, b in zip(rule_parts, parts)):
-            return True
-    return False
 
 
 def _safe(value: Any, *, depth: int = 0) -> Any:
-    if depth > 6:
-        return "<depth-limit>"
-    if isinstance(value, dict):
-        result = {}
-        for key, child in list(value.items())[:100]:
-            result[str(key)] = "<redacted>" if _SECRET_KEY.search(str(key)) else _safe(child, depth=depth + 1)
-        return result
-    if isinstance(value, list):
-        return [_safe(item, depth=depth + 1) for item in value[:100]]
-    if isinstance(value, str) and len(value) > _MAX_VALUE_CHARS:
-        return value[:_MAX_VALUE_CHARS] + "…<truncated>"
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    return str(value)[:_MAX_VALUE_CHARS]
+    return redact_sensitive_data(
+        value,
+        depth=depth,
+        max_depth=7,
+        max_items=100,
+        max_str_chars=_MAX_VALUE_CHARS,
+        truncate_suffix="…<truncated>",
+        scrub_values=True,
+    )
 
 
 def _diff(left: Any, right: Any, *, pointer: str = "", rules: list[str], output: list[dict[str, Any]]) -> None:

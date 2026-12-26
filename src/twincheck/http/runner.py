@@ -11,7 +11,7 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPCookieProcessor, ProxyHandler, build_opener
 from .. import __version__
-from ..compare import CompareOptions, _behavior_signature, difference_kinds
+from ..compare import CompareOptions, difference_kinds, observations_repeat_consistent
 from ..contract import CompatibilityContract, OutputContract
 from ..http_engine import HttpTarget, _HEADER_NAME, _NoRedirectHandler, _read_response, parse_request_headers, validate_local_base_url
 from ..report import REPORT_SCHEMA_VERSION
@@ -24,7 +24,7 @@ _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_RE = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 _PLACEHOLDER_SENTINEL = "\u0000TWINCHECK_TEMPLATE_"
-_SENSITIVE_POINTER_SEGMENT = re.compile(r"(?:pass(?:word)?|secret|token|authorization|cookie|session|credential|api[_-]?key)", re.IGNORECASE)
+from .._privacy import SENSITIVE_KEY_RE as _SENSITIVE_POINTER_SEGMENT
 
 
 from .sequence import validate_sequence, _MAX_SEQUENCE_REPEAT, _decode_pointer_segment, _resolve_pointer, _validate_request_path
@@ -523,35 +523,50 @@ def run_http_sequence_comparison(
     differences = list(runs[0]["differences"])
     unstable_repeat_indexes: dict[str, int] = {}
     if repeat > 1:
+        def _extract_side_steps(run: Mapping[str, Any], side: str) -> list[Observation | tuple[str, Any]]:
+            items: list[Observation | tuple[str, Any]] = []
+            for step_result in run["step_results"]:
+                observation = step_result.get(side)
+                if isinstance(observation, dict):
+                    items.append(Observation(
+                        returncode=observation.get("returncode"),
+                        stdout=observation.get("stdout", ""),
+                        stderr=observation.get("stderr", ""),
+                        timed_out=observation.get("timed_out", False),
+                        duration_seconds=observation.get("duration_seconds", 0.0),
+                        stdout_truncated=observation.get("stdout_truncated", False),
+                        stderr_truncated=observation.get("stderr_truncated", False),
+                        stdout_bytes_seen=observation.get("stdout_bytes_seen", 0),
+                        stderr_bytes_seen=observation.get("stderr_bytes_seen", 0),
+                        output_limit_exceeded=observation.get("output_limit_exceeded", False),
+                    ))
+                elif step_result.get("errors", {}).get(side):
+                    items.append(("request-render-error", step_result["errors"][side]))
+            return items
+
+        def _runs_consistent(
+            baseline_steps: list[Observation | tuple[str, Any]],
+            other_steps: list[Observation | tuple[str, Any]],
+        ) -> bool:
+            if len(baseline_steps) != len(other_steps):
+                return False
+            for left_step, right_step in zip(baseline_steps, other_steps):
+                if isinstance(left_step, Observation) and isinstance(right_step, Observation):
+                    if not observations_repeat_consistent(left_step, right_step, options):
+                        return False
+                elif left_step != right_step:
+                    return False
+            return True
+
         for side in ("reference", "candidate"):
-            signatures: list[tuple[Any, ...]] = []
-            for run in runs:
-                step_signatures: list[Any] = []
-                for step_result in run["step_results"]:
-                    observation = step_result.get(side)
-                    if isinstance(observation, dict):
-                        reconstructed = Observation(
-                            returncode=observation.get("returncode"),
-                            stdout=observation.get("stdout", ""),
-                            stderr=observation.get("stderr", ""),
-                            timed_out=observation.get("timed_out", False),
-                            duration_seconds=observation.get("duration_seconds", 0.0),
-                            stdout_truncated=observation.get("stdout_truncated", False),
-                            stderr_truncated=observation.get("stderr_truncated", False),
-                            stdout_bytes_seen=observation.get("stdout_bytes_seen", 0),
-                            stderr_bytes_seen=observation.get("stderr_bytes_seen", 0),
-                            output_limit_exceeded=observation.get("output_limit_exceeded", False),
-                        )
-                        step_signatures.append(_behavior_signature(reconstructed, options))
-                    elif step_result.get("errors", {}).get(side):
-                        step_signatures.append(("request-render-error", step_result["errors"][side]))
-                signatures.append(tuple(step_signatures))
-            if len(set(signatures)) > 1:
+            extracted = [_extract_side_steps(run, side) for run in runs]
+            first_divergent = next(
+                (index for index, steps in enumerate(extracted[1:], start=1) if not _runs_consistent(extracted[0], steps)),
+                None,
+            )
+            if first_divergent is not None:
                 differences.append(f"{side}_unstable")
-                unstable_repeat_indexes[side] = next(
-                    (index for index, signature in enumerate(signatures[1:], start=1) if signature != signatures[0]),
-                    1,
-                )
+                unstable_repeat_indexes[side] = first_divergent
 
     unique_differences = list(dict.fromkeys(differences))
     sequence_json = json.dumps(sequence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

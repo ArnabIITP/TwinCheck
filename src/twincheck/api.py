@@ -55,6 +55,7 @@ def compare_http(
     reference_url: str, candidate_url: str, *, method: str, path: str,
     inputs: Sequence[str | Mapping[str, Any]], seed: int = 0,
     timeout: float = 5.0, repeat: int = 1,
+    max_output_bytes: int = 1_000_000,
     request_headers: Sequence[tuple[str, str]] = (),
     response_headers: Sequence[str] = (),
     contract: CompatibilityContract | None = None,
@@ -65,7 +66,8 @@ def compare_http(
     return run_http_comparison(
         reference_url=reference_url, candidate_url=candidate_url,
         method=method, path=path, inputs=encoded, seed=seed, timeout=timeout,
-        repeat=repeat, request_headers=request_headers, response_headers=response_headers,
+        repeat=repeat, max_output_bytes=max_output_bytes,
+        request_headers=request_headers, response_headers=response_headers,
         contract=contract, requested_cases=len(inputs),
     )
 

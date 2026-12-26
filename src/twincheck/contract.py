@@ -17,9 +17,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from ._pointers import decode_pointer_segment as _decode_pointer_segment, path_matches_pattern as _path_matches, validate_pointer as _pointer_parts
+
 CONTRACT_SCHEMA_VERSION = 2
 _MAX_CONTRACT_BYTES = 1 * 1024 * 1024
-_POINTER_ESCAPE_RE = re.compile(r"~(?![01])")
 _VALUE_RULE_TYPES = {"uuid", "iso8601", "integer", "non_empty_string", "regex"}
 
 
@@ -106,14 +107,6 @@ class CompatibilityContract:
     def sha256(self) -> str:
         encoded = json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
-
-
-def _pointer_parts(pointer: str, label: str) -> tuple[str, ...]:
-    if not isinstance(pointer, str) or not pointer.startswith("/") or pointer == "/":
-        raise ValueError(f"{label} path {pointer!r} must be a non-root JSON Pointer beginning with '/'")
-    if _POINTER_ESCAPE_RE.search(pointer):
-        raise ValueError(f"{label} path {pointer!r} contains an invalid JSON Pointer escape")
-    return tuple(pointer[1:].split("/"))
 
 
 def _validate_paths(value: Any, label: str) -> tuple[str, ...]:
@@ -265,10 +258,6 @@ def load_contract(path: str | Path) -> CompatibilityContract:
     return contract_from_dict(decoded)
 
 
-def _decode_pointer_segment(segment: str) -> str:
-    return segment.replace("~1", "/").replace("~0", "~")
-
-
 def _array_index(segment: str) -> int | None:
     if segment == "0":
         return 0
@@ -351,11 +340,6 @@ def _parse_json(text: str) -> tuple[str, Any]:
     except (json.JSONDecodeError, ValueError, InvalidOperation, RecursionError):
         return "invalid_json", text
     return "json", value
-
-
-def _path_matches(pattern: str, path: tuple[str, ...]) -> bool:
-    pattern_parts = tuple(_decode_pointer_segment(item) for item in pattern[1:].split("/"))
-    return len(pattern_parts) == len(path) and all(a == "*" or a == b for a, b in zip(pattern_parts, path))
 
 
 def _rule_for_path(entries: tuple[tuple[str, Any], ...], path: tuple[str, ...]) -> Any | None:
@@ -452,11 +436,57 @@ def json_output_equal(left_text: str, right_text: str, rule: OutputContract) -> 
     return "json", _equal_json(left, right, rule)
 
 
+def _freeze_contract_json(value: Any, rule: OutputContract, path: tuple[str, ...] = ()) -> Any:
+    if path and any(_path_matches(pointer, path) for pointer in rule.ignore_paths):
+        return ("ignored",)
+    value_rule = _rule_for_path(rule.value_rules, path) if path else None
+    if value_rule is not None and _valid_value(value, value_rule):
+        return ("value-rule", value_rule.type, value_rule.pattern)
+    if isinstance(value, dict):
+        items = []
+        for key in sorted(value):
+            child_path = path + (str(key),)
+            if any(_path_matches(pointer, child_path) for pointer in rule.ignore_paths):
+                continue
+            items.append((key, _freeze_contract_json(value[key], rule, child_path)))
+        return ("object", tuple(items))
+    if isinstance(value, list):
+        sort_key = _rule_for_path(rule.sort_arrays_by, path) if path else None
+        if sort_key is not None:
+            def key_value(item: Any) -> str:
+                raw = item.get(sort_key) if isinstance(item, dict) else None
+                return json.dumps(raw, sort_keys=True, ensure_ascii=False, default=str)
+            ordered = sorted(value, key=key_value)
+            return ("array", tuple(_freeze_contract_json(item, rule, path + ("*",)) for item in ordered))
+        if path and any(_path_matches(pointer, path) for pointer in rule.unordered_arrays):
+            frozen_items = [_freeze_contract_json(item, rule, path + ("*",)) for item in value]
+            return ("unordered-array", tuple(sorted(frozen_items, key=repr)))
+        return ("array", tuple(_freeze_contract_json(item, rule, path + (str(index),)) for index, item in enumerate(value)))
+    return _freeze_json(value)
+
+
 def json_output_signature(text: str, rule: OutputContract) -> tuple[str, Any]:
-    """Produce an order-stable signature for repeat-instability detection."""
+    """Produce a contract-aware, order-stable signature for repeat-instability detection."""
     kind, parsed = _parse_json(text)
     if kind == "invalid_json":
         return kind, parsed
-    for pointer in rule.ignore_paths:
-        _redact_pointer(parsed, pointer)
-    return "json", _freeze_json(parsed)
+    return "json", _freeze_contract_json(parsed, rule)
+
+
+def json_output_repeat_consistent(left_text: str, right_text: str, rule: OutputContract) -> bool:
+    """Return True if two repeated observations from the same target agree under `rule`.
+
+    Supports all v2 rules (wildcard ignores, typed value_rules, unordered/sorted arrays,
+    and numeric_tolerances). Identical raw structures are always treated as consistent
+    even if a value_rule fails on both runs (that mismatch is reported against the peer,
+    not misclassified as self-instability).
+    """
+    left_kind, left = _parse_json(left_text)
+    right_kind, right = _parse_json(right_text)
+    if left_kind != right_kind:
+        return False
+    if left_kind == "invalid_json":
+        return left == right
+    if _freeze_contract_json(left, rule) == _freeze_contract_json(right, rule):
+        return True
+    return _equal_json(left, right, rule)

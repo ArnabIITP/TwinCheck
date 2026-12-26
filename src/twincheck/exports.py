@@ -1,15 +1,14 @@
 """Standalone regression artifacts for TwinCheck findings."""
 from __future__ import annotations
 import json
-import re
 import shlex
 from pathlib import Path
 from typing import Any
 
+from ._privacy import SENSITIVE_KEY_RE as _SECRET, looks_like_secret_value
 from .runner import parse_command
 
 _MAX_REPORT_BYTES = 20 * 1024 * 1024
-_SECRET = re.compile(r"(?:password|secret|token|api[_-]?key|authorization|cookie|credential)", re.I)
 
 
 def _read_report(path: str | Path) -> dict[str, Any]:
@@ -31,6 +30,8 @@ def _redact(value: Any) -> Any:
                 for key, child in value.items()}
     if isinstance(value, list):
         return [_redact(child) for child in value[:100]]
+    if isinstance(value, str) and looks_like_secret_value(value):
+        return "<redacted>"
     return value
 
 
