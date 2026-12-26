@@ -256,6 +256,11 @@ def build_parser() -> argparse.ArgumentParser:
     import_har_parser = import_commands.add_parser("har", help="convert a local HAR archive to a redacted stateful sequence")
     import_har_parser.add_argument("har_file", help="HAR file to import")
     import_har_parser.add_argument("--output", default="har-sequence.json", help="generated stateful sequence path")
+    import_har_parser.add_argument("--include-prefix", action="append", default=[], help="only import request paths starting with this prefix (repeatable)")
+    import_har_parser.add_argument("--exclude-prefix", action="append", default=[], help="skip request paths starting with this prefix (repeatable)")
+    import_har_parser.add_argument("--keep-static-assets", action="store_true", help="include static asset requests (JS, CSS, images, fonts) instead of filtering them")
+    import_har_parser.add_argument("--redact-all-query", action="store_true", help="redact every query parameter value instead of only secret-bearing ones")
+    import_har_parser.add_argument("--max-steps", type=int, default=25, help="maximum number of sequence steps to emit (1-25, default: 25)")
 
     contract_parser = subparsers.add_parser("contract", help="infer or validate compatibility contracts")
     contract_commands = contract_parser.add_subparsers(dest="contract_command", required=True)
@@ -714,7 +719,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.subcommand == "import":
             if args.import_command == "har":
-                result = import_har(args.har_file, args.output)
+                result = import_har(
+                    args.har_file,
+                    args.output,
+                    include_prefixes=args.include_prefix,
+                    exclude_prefixes=args.exclude_prefix,
+                    ignore_static_assets=not args.keep_static_assets,
+                    redact_all_query=args.redact_all_query,
+                    max_steps=args.max_steps,
+                )
                 print(json.dumps(result, indent=2))
                 print("Review the redacted HAR sequence before replaying it against local test services.")
                 return 0

@@ -46,6 +46,8 @@ jobs:
           src/twincheck/config.py
           src/twincheck/inference.py
           src/twincheck/exports.py
+          src/twincheck/http/correlator.py
+          src/twincheck/imports.py
       - name: Check CLI help
         run: python -m twincheck --help
       - name: Verify versioned stateful regression corpus
