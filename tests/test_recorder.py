@@ -218,6 +218,19 @@ class LoopbackRecorderTests(unittest.TestCase):
                     sock.sendall(proxy_req)
                     raw_resp = sock.recv(4096)
                 self.assertIn(b"400", raw_resp.split(b"\r\n", 1)[0])
+
+                # Protocol-relative and dot-segment traversal paths must also be rejected with 400.
+                proto_req = (
+                    "GET //example.invalid/steal HTTP/1.1\r\n"
+                    f"Host: {host}:{port}\r\n"
+                    "Connection: close\r\n\r\n"
+                ).encode("ascii")
+                with socket.create_connection((host, port), timeout=5.0) as sock:
+                    sock.sendall(proto_req)
+                    proto_resp = sock.recv(4096)
+                self.assertIn(b"400", proto_resp.split(b"\r\n", 1)[0])
+                st_trav, _, _ = _request(recorder.listen_url, "GET", "/api/../secret")
+                self.assertEqual(st_trav, 400)
                 self.assertEqual(len(seen), 0)
 
                 status, headers, _ = _request(recorder.listen_url, "GET", "/redirect")

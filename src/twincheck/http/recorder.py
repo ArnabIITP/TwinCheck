@@ -11,6 +11,7 @@ import gzip
 import http.client
 import io
 import json
+import re
 import signal
 import socket
 import sys
@@ -19,7 +20,7 @@ import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, BinaryIO, Callable, NoReturn, Sequence
+from typing import Any, Callable, NoReturn, Sequence
 from urllib.parse import parse_qsl, urlsplit
 
 from ..http_engine import validate_local_base_url
@@ -51,6 +52,10 @@ _HOP_BY_HOP_HEADERS: frozenset[str] = frozenset({
 })
 
 _CORRELATABLE_METHODS: frozenset[str] = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+_ALLOWED_PROXY_METHODS: dict[str, str] = {
+    m: m for m in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+}
+_ORIGIN_FORM_TARGET_RE = re.compile(r"^/(?:[^/\x00-\x20\x7f#\\][^\x00-\x20\x7f#\\]*)?$")
 _DEFAULT_MAX_BODY_BYTES = 1_000_000
 _MAX_PROXY_BODY_BYTES = 10_000_000
 _DEFAULT_MAX_EXCHANGES = 500
@@ -166,7 +171,7 @@ def _read_bounded_body(stream: http.client.HTTPResponse, *, max_bytes: int) -> t
     return b"".join(chunks), False
 
 
-def _read_chunked_request_body(rfile: BinaryIO, *, max_bytes: int) -> tuple[bytes, bool, bool]:
+def _read_chunked_request_body(rfile: io.BufferedIOBase, *, max_bytes: int) -> tuple[bytes, bool, bool]:
     """Decode an HTTP/1.1 chunked request body with a strict size bound.
 
     Returns (data, exceeded_limit, malformed).
@@ -350,17 +355,25 @@ class LoopbackRecorder:
                 self.wfile.write(body)
 
             def _handle_proxy(self) -> None:
+                method = _ALLOWED_PROXY_METHODS.get(self.command.upper())
+                if method is None:
+                    self._send_simple_error(405, "HTTP method is not allowed by recorder")
+                    return
+
+                request_parts = self.requestline.split()
+                if len(request_parts) >= 2 and request_parts[1].startswith("//"):
+                    self._send_simple_error(400, "only origin-form request paths are allowed")
+                    return
+
                 raw_target = self.path
-                if (
-                    not raw_target.startswith("/")
-                    or raw_target.startswith("//")
-                    or "\r" in raw_target
-                    or "\n" in raw_target
-                ):
+                if not _ORIGIN_FORM_TARGET_RE.fullmatch(raw_target):
                     self._send_simple_error(400, "only origin-form request paths are allowed")
                     return
 
                 parsed = urlsplit(raw_target)
+                if parsed.scheme or parsed.netloc or ".." in parsed.path.split("/"):
+                    self._send_simple_error(400, "invalid request path")
+                    return
                 req_headers_raw = list(self.headers.items())
                 hop_names = _hop_by_hop_names(req_headers_raw)
                 te_value = (self.headers.get("Transfer-Encoding") or "").lower()
@@ -421,7 +434,7 @@ class LoopbackRecorder:
 
                 try:
                     conn.request(
-                        self.command,
+                        method,
                         raw_target,
                         body=raw_req_body if raw_req_body else None,
                         headers=forward_headers,
@@ -430,7 +443,7 @@ class LoopbackRecorder:
                     resp_status = int(upstream_resp.status)
                     resp_reason = upstream_resp.reason
                     resp_headers_raw = list(upstream_resp.getheaders())
-                    if self.command.upper() == "HEAD":
+                    if method == "HEAD":
                         raw_resp_body = b""
                         resp_exceeded = False
                     else:
@@ -449,9 +462,9 @@ class LoopbackRecorder:
                     return
 
                 resp_hop_names = _hop_by_hop_names(resp_headers_raw)
-                self.send_response(resp_status, resp_reason)
                 resp_content_type: str | None = None
                 resp_content_encoding: str | None = None
+                forward_resp_headers: list[tuple[str, str]] = []
                 for key, value in resp_headers_raw:
                     lower_key = key.lower()
                     if lower_key == "content-type" and resp_content_type is None:
@@ -462,12 +475,7 @@ class LoopbackRecorder:
                         continue
                     safe_value = _sanitize_header_value(value)
                     if safe_value is not None:
-                        self.send_header(key, safe_value)
-                self.send_header("Content-Length", str(len(raw_resp_body)))
-                self.send_header("Connection", "close")
-                self.end_headers()
-                if self.command.upper() != "HEAD" and raw_resp_body:
-                    self.wfile.write(raw_resp_body)
+                        forward_resp_headers.append((key, safe_value))
 
                 req_json = _maybe_decode_json_body(
                     raw_req_body,
@@ -486,7 +494,7 @@ class LoopbackRecorder:
                     minimal_resp_headers["content-type"] = resp_content_type.lower()
 
                 exchange = RecordedExchange(
-                    method=self.command.upper(),
+                    method=method,
                     path=parsed.path or "/",
                     query=tuple(parse_qsl(parsed.query, keep_blank_values=True)),
                     request_body=req_json,
@@ -495,6 +503,15 @@ class LoopbackRecorder:
                     response_headers=minimal_resp_headers,
                 )
                 recorder._record_exchange(exchange)
+
+                self.send_response(resp_status, resp_reason)
+                for key, safe_value in forward_resp_headers:
+                    self.send_header(key, safe_value)
+                self.send_header("Content-Length", str(len(raw_resp_body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                if method != "HEAD" and raw_resp_body:
+                    self.wfile.write(raw_resp_body)
 
             def do_GET(self) -> None:
                 self._handle_proxy()
