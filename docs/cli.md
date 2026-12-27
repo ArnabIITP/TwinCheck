@@ -22,7 +22,8 @@ twincheck explore --reference-url http://127.0.0.1:8001 --candidate-url http://1
 twincheck contract infer --reference "python service.py" --runs 3
 twincheck contract validate compatibility-contract.json
 twincheck init --openapi openapi.json
-twincheck import har traffic.har
+twincheck import har traffic.har --include-prefix /api/
+twincheck record --target http://127.0.0.1:8000 --port 8080 --output workflow.json
 twincheck run
 ~~~
 
