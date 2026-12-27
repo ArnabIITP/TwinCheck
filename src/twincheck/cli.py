@@ -27,6 +27,7 @@ from .mcp_server import run_mcp_server
 from .inference import infer_contract_from_samples
 from .runner import parse_command, run_program
 from .config import load_config
+from .http.recorder import record_http_session
 from .imports import init_from_openapi, import_har
 from .exports import export_finding
 
@@ -261,6 +262,21 @@ def build_parser() -> argparse.ArgumentParser:
     import_har_parser.add_argument("--keep-static-assets", action="store_true", help="include static asset requests (JS, CSS, images, fonts) instead of filtering them")
     import_har_parser.add_argument("--redact-all-query", action="store_true", help="redact every query parameter value instead of only secret-bearing ones")
     import_har_parser.add_argument("--max-steps", type=int, default=25, help="maximum number of sequence steps to emit (1-25, default: 25)")
+
+    record_parser = subparsers.add_parser("record", help="record local loopback HTTP traffic into a correlated stateful sequence")
+    record_parser.add_argument("--target", required=True, help="local loopback origin to forward traffic to (e.g. http://127.0.0.1:8000)")
+    record_parser.add_argument("--host", default="127.0.0.1", help="loopback bind host (127.0.0.1, localhost, or ::1)")
+    record_parser.add_argument("--port", type=int, default=8080, help="local listen port (0 for an ephemeral port, default: 8080)")
+    record_parser.add_argument("--output", default="recorded-sequence.json", help="generated stateful sequence path")
+    record_parser.add_argument("--name", default="recorded-workflow", help="workflow name inside the generated sequence")
+    record_parser.add_argument("--include-prefix", action="append", default=[], help="only record request paths starting with this prefix (repeatable)")
+    record_parser.add_argument("--exclude-prefix", action="append", default=[], help="skip request paths starting with this prefix (repeatable)")
+    record_parser.add_argument("--keep-static-assets", action="store_true", help="include static asset requests (JS, CSS, images, fonts) instead of filtering them")
+    record_parser.add_argument("--redact-all-query", action="store_true", help="redact every query parameter value instead of only secret-bearing ones")
+    record_parser.add_argument("--max-steps", type=int, default=25, help="maximum number of sequence steps to emit (1-25, default: 25)")
+    record_parser.add_argument("--timeout", type=float, default=10.0, help="upstream loopback request timeout in seconds")
+    record_parser.add_argument("--duration", type=float, default=None, help="stop recording automatically after this many seconds")
+    record_parser.add_argument("--stop-after", type=int, default=None, help="stop recording automatically after this many eligible API exchanges")
 
     contract_parser = subparsers.add_parser("contract", help="infer or validate compatibility contracts")
     contract_commands = contract_parser.add_subparsers(dest="contract_command", required=True)
@@ -731,6 +747,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(result, indent=2))
                 print("Review the redacted HAR sequence before replaying it against local test services.")
                 return 0
+        if args.subcommand == "record":
+            result = record_http_session(
+                target_url=args.target,
+                output_path=args.output,
+                listen_host=args.host,
+                listen_port=args.port,
+                workflow_name=args.name,
+                include_prefixes=args.include_prefix,
+                exclude_prefixes=args.exclude_prefix,
+                ignore_static_assets=not args.keep_static_assets,
+                redact_all_query=args.redact_all_query,
+                max_steps=args.max_steps,
+                upstream_timeout=args.timeout,
+                duration=args.duration,
+                stop_after=args.stop_after,
+            )
+            print(json.dumps(result, indent=2))
+            print("Review the redacted recorded sequence before replaying it against local test services.")
+            return 0
         if args.subcommand == "run":
             return _run_configured(args)
         if args.subcommand == "contract":

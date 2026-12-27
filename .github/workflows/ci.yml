@@ -47,6 +47,7 @@ jobs:
           src/twincheck/inference.py
           src/twincheck/exports.py
           src/twincheck/http/correlator.py
+          src/twincheck/http/recorder.py
           src/twincheck/imports.py
       - name: Check CLI help
         run: python -m twincheck --help
