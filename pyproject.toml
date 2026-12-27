@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "twincheck"
-version = "0.13.0"
+version = "0.15.0"
 description = "Zero-dependency black-box differential testing for CLIs and stateful HTTP APIs."
 readme = "README.md"
 requires-python = ">=3.11"

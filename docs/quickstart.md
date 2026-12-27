@@ -2,14 +2,14 @@
 
 This guide gets TwinCheck running from a source checkout and walks through command-line and local HTTP comparisons. Preferred commands use the noun-verb structure shown here; older flat command names remain as deprecated aliases.
 
-> TwinCheck is pre-1.0 software. Version `0.13.0` is prepared as a release candidate on `work`; it is not published yet. PyPI publication can occur only after review, merge to `main`, and the `v0.13.0` tag. Python 3.11 or newer is required.
+> TwinCheck is pre-1.0 software. Version `0.15.0` is published on PyPI as a pre-1.0 release. Python 3.11 or newer is required.
 
 ## 1. Install the published package
 
-After the `v0.13.0` release has been published to PyPI, install it with:
+Install the `0.15.0` release from PyPI with:
 
 ```bash
-python -m pip install twincheck==0.13.0
+python -m pip install twincheck==0.15.0
 ```
 
 Before that tag is published, use the source-installation steps below to test the prepared release candidate.

@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-## 0.13.0 - Pre-1.0 release candidate (tag pending)
+## 0.15.0 - Live loopback HTTP recorder, shared traffic correlator, and core hardening
+
+- Add loopback-only HTTP reverse-proxy live recorder (`twincheck record`, `LoopbackRecorder`, `RecorderConfig`, `record_http_session`) that captures local API traffic, preserves `3xx` redirects and multi-value headers, decodes bounded chunked/gzip payloads, enforces origin-form/loopback safety guards, and compiles directly into validated, secret-redacted stateful sequences with `.record.json` sidecar metadata.
+- Add shared HTTP traffic correlator (`correlate_exchanges`) and upgrade HAR/OpenAPI importers with cross-step variable extraction, query/body secret redaction, and stateful sequence synthesis.
+- Harden core differential engine: stabilize v2 repeat-run inference, bounded HTTP body truncation and multi-header handling, wildcard JSON Pointer matching, and secret scrubbing.
+
+## 0.13.0 - Pre-1.0 release
 
 - Prepare package version 0.13.0 for a pre-1.0 release and consolidate tag-triggered verification, PyPI Trusted Publishing and GitHub Release creation into one sequential workflow while preserving the existing `publish.yml` Trusted Publisher identity.
 - Add a one-command stateful HTTP demo, ANSI/NO_COLOR-aware summaries, self-contained interactive HTML reports and GitHub Actions summary output.
