@@ -14,7 +14,7 @@ Catch silent behavior regressions in refactors, migrations, and rewrites. TwinCh
 
 </div>
 
-> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. The current published PyPI version is **`0.13.0`**. Install or upgrade with `python -m pip install --upgrade twincheck`. The earlier `0.12.0a1` alpha remains available for users who need that exact version. The project is still pre-1.0; the `v0.13.0` GitHub Release is marked as a pre-release.
+> **Alpha software.** TwinCheck is actively developed and its CLI and file formats may evolve before 1.0. It is a testing tool, not a proof of program equivalence, a production monitoring system, or a security sandbox. The current published PyPI version is **`0.15.0`**. Install or upgrade with `python -m pip install --upgrade twincheck`. Earlier releases (`0.13.0`, `0.12.0a1`) remain available on PyPI. The project is still pre-1.0; the `v0.15.0` GitHub Release is marked as a pre-release.
 
 ## Why TwinCheck?
 
@@ -43,10 +43,10 @@ python -m pip install --upgrade twincheck
 To pin the exact release instead:
 
 ```bash
-python -m pip install "twincheck==0.13.0"
+python -m pip install "twincheck==0.15.0"
 ```
 
-See the [PyPI project page](https://pypi.org/project/twincheck/) for the published files and release history, or the [GitHub v0.13.0 release](https://github.com/ArnabIITP/TwinCheck/releases/tag/v0.13.0) for its wheel and source archive.
+See the [PyPI project page](https://pypi.org/project/twincheck/) for the published files and release history, or the [GitHub v0.15.0 release](https://github.com/ArnabIITP/TwinCheck/releases/tag/v0.15.0) for its wheel and source archive.
 
 Check the installed command:
 
